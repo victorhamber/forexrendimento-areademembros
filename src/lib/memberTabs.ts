@@ -1,10 +1,12 @@
+import { SHOW_MEMBER_MANAGEMENT } from '../i18n/featureFlags';
+
 /** Abas da área de membros (links internos no texto da aula). */
 export type MemberTabLink = 'home' | 'courses' | 'downloads' | 'validation' | 'management' | 'profile';
 
 /** Mesma chave usada em App.tsx para restaurar a aba ao abrir nova guia. */
 export const MEMBER_TAB_STORAGE_KEY = 'contentpro_member_tab';
 
-export const MEMBER_TAB_LINK_OPTIONS: { value: MemberTabLink; label: string }[] = [
+const MEMBER_TAB_LINK_OPTIONS_ALL: { value: MemberTabLink; label: string }[] = [
   { value: 'home', label: 'Início' },
   { value: 'courses', label: 'Cursos' },
   { value: 'downloads', label: 'Downloads' },
@@ -12,6 +14,10 @@ export const MEMBER_TAB_LINK_OPTIONS: { value: MemberTabLink; label: string }[] 
   { value: 'management', label: 'Gestão' },
   { value: 'profile', label: 'Perfil' },
 ];
+
+export const MEMBER_TAB_LINK_OPTIONS = SHOW_MEMBER_MANAGEMENT
+  ? MEMBER_TAB_LINK_OPTIONS_ALL
+  : MEMBER_TAB_LINK_OPTIONS_ALL.filter((option) => option.value !== 'management');
 
 export function persistMemberTab(tab: MemberTabLink): void {
   sessionStorage.setItem(MEMBER_TAB_STORAGE_KEY, tab);

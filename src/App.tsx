@@ -10,6 +10,7 @@ import { Showcase } from './pages/Showcase'
 import { Courses } from './pages/Courses'
 import { Library } from './pages/Library'
 import { InstallPrompt } from './components/InstallPrompt'
+import { SHOW_MEMBER_MANAGEMENT } from './i18n/featureFlags'
 import { useLanguage } from './i18n/useLanguage'
 import { t } from './i18n/translations'
 import type { Lang } from './i18n/translations'
@@ -39,11 +40,16 @@ function isAdminRoute(pathname: string): boolean {
   return path === '/admin'
 }
 
+function visibleMemberTab(tab: MemberTab): MemberTab {
+  if (!SHOW_MEMBER_MANAGEMENT && tab === 'management') return 'home'
+  return tab
+}
+
 function readStoredMemberTab(): MemberTab {
   const fromUrl = readMemberTabFromLocation()
-  if (fromUrl && MEMBER_TABS.includes(fromUrl as MemberTab)) return fromUrl as MemberTab
+  if (fromUrl && MEMBER_TABS.includes(fromUrl as MemberTab)) return visibleMemberTab(fromUrl as MemberTab)
   const raw = sessionStorage.getItem(MEMBER_TAB_KEY)
-  return raw && MEMBER_TABS.includes(raw as MemberTab) ? (raw as MemberTab) : 'home'
+  return raw && MEMBER_TABS.includes(raw as MemberTab) ? visibleMemberTab(raw as MemberTab) : 'home'
 }
 
 function parseShowcaseRoute(pathname: string): { isShowcase: boolean; slug: string | null } {
@@ -153,14 +159,15 @@ function App() {
   const sessionAlertShownRef = useRef(false)
   const [sessionExpiredMessage, setSessionExpiredMessage] = useState<string | null>(null)
   const setActiveTab = (tab: MemberTab) => {
-    setActiveTabState(tab)
-    sessionStorage.setItem(MEMBER_TAB_KEY, tab)
+    const next = visibleMemberTab(tab)
+    setActiveTabState(next)
+    sessionStorage.setItem(MEMBER_TAB_KEY, next)
     clearMemberTabNavigationFromUrl()
     setMountedTabs((prev) => {
-      if (prev.has(tab)) return prev
-      const next = new Set(prev)
-      next.add(tab)
-      return next
+      if (prev.has(next)) return prev
+      const mounted = new Set(prev)
+      mounted.add(next)
+      return mounted
     })
   }
   const [showShowcase, setShowShowcase] = useState(false)
@@ -298,8 +305,9 @@ function App() {
   useEffect(() => {
     const tab = readMemberTabFromLocation()
     if (tab && MEMBER_TABS.includes(tab as MemberTab)) {
-      setActiveTabState(tab as MemberTab)
-      sessionStorage.setItem(MEMBER_TAB_KEY, tab)
+      const next = visibleMemberTab(tab as MemberTab)
+      setActiveTabState(next)
+      sessionStorage.setItem(MEMBER_TAB_KEY, next)
     }
     clearMemberTabNavigationFromUrl()
   }, [])
@@ -381,7 +389,9 @@ function App() {
     { tab: 'courses', Icon: GraduationCap, label: tr.nav_courses },
     { tab: 'downloads', Icon: Download, label: tr.nav_downloads },
     { tab: 'validation', Icon: ShieldCheck, label: tr.nav_validation },
-    { tab: 'management', Icon: LineChart, label: tr.nav_management },
+    ...(SHOW_MEMBER_MANAGEMENT
+      ? [{ tab: 'management' as const, Icon: LineChart, label: tr.nav_management }]
+      : []),
     ...(SHOW_RANKING ? [{ tab: 'ranking' as const, Icon: Trophy, label: tr.nav_ranking }] : []),
     { tab: 'profile', Icon: UserIcon, label: tr.nav_profile },
   ]
@@ -508,7 +518,7 @@ function App() {
                   <ValidationPanel userId={userId} lang={lang} userEmail={userEmail} authHeaders={authHeaders} />
                 </div>
               )}
-              {mountedTabs.has('management') && userId && (
+              {SHOW_MEMBER_MANAGEMENT && mountedTabs.has('management') && userId && (
                 <div className="member-tab-panel" hidden={activeTab !== 'management'}>
                   <Management lang={lang} authHeaders={authHeaders} />
                 </div>

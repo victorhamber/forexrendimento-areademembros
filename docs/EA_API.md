@@ -185,6 +185,23 @@ Mesma regra do PHP (`RankingEndpoint` / EA):
 
 ---
 
+## Oráculo — sininho e publicidade
+
+Canais do desktop, separados da validação de licença. Contrato e JSON: `docs/ORACULO.md`.
+
+O Oráculo autenticado neste servidor lê somente:
+
+| Canal | Admin | GET público |
+|-------|--------|-------------|
+| Sininho | Sininho Oráculo | `https://forexrendimento.com/api/oraculo/v1/notifications` |
+| Barra (imagem + link) | Publicidade Oráculo | `https://forexrendimento.com/api/oraculo/v1/ads` |
+
+Sem API Key. O programa não envia e-mail, conta nem licença nesses endereços. Quem entrou pela AutoFintech não recebe este JSON.
+
+A barra no programa mede 210 px no notebook, 220 px no monitor comum e até 340 px no desktop.
+
+---
+
 ## Migração de URL no EA
 
 Substituir:

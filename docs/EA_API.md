@@ -198,7 +198,7 @@ O Oráculo autenticado neste servidor lê somente:
 
 Sem API Key. O programa não envia e-mail, conta nem licença nesses endereços. Quem entrou pela AutoFintech não recebe este JSON.
 
-A barra no programa mede 210 px no notebook, 220 px no monitor comum e até 340 px no desktop.
+A barra no programa mede 186 px no desktop e no monitor comum, e 210 px no notebook.
 
 ---
 

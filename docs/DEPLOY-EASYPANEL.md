@@ -24,7 +24,7 @@ HTTP **502** significa que o proxy (Traefik/Nginx do EasyPanel) **não recebeu r
    - Não use um serviço só estático para `/` e outro morto para `/api`.
 
 6. **Limites do proxy** (se ainda der 502 em arquivos grandes)
-   - `client_max_body_size 80m;`
+   - `client_max_body_size 200m;`
    - `proxy_read_timeout 120s;`
    - `proxy_send_timeout 120s;`
 

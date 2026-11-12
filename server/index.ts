@@ -223,16 +223,17 @@ const storage = multer.diskStorage({
     cb(null, `${uniqueSuffix}-${safeName}`);
   },
 });
+const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 const upload = multer({
   storage,
-  limits: { fileSize: 80 * 1024 * 1024 },
+  limits: { fileSize: MAX_UPLOAD_BYTES },
 });
 
 function respondMediaUploadError(err: unknown, res: express.Response): boolean {
   if (!err) return false;
   const code = (err as { code?: string }).code;
   if (code === 'LIMIT_FILE_SIZE') {
-    res.status(413).json({ error: 'Arquivo muito grande (máx. 80 MB).' });
+    res.status(413).json({ error: 'Arquivo muito grande (máx. 200 MB).' });
     return true;
   }
   if (err instanceof multer.MulterError) {
@@ -899,10 +900,14 @@ app.post('/api/admin/categories', adminAuthMiddleware, async (req, res) => {
   }
 });
 
-app.post('/api/admin/upload', adminAuthMiddleware, upload.single('file'), (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
-  const fileUrl = `/uploads/${req.file.filename}`;
-  res.json({ url: fileUrl });
+app.post('/api/admin/upload', adminAuthMiddleware, (req, res, next) => {
+  upload.single('file')(req, res, (err) => {
+    if (respondMediaUploadError(err, res)) return;
+    next();
+  });
+}, (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Nenhum arquivo enviado.' });
+  res.json({ url: `/uploads/${req.file.filename}` });
 });
 
 async function resolveMediaFolderId(raw: unknown): Promise<string | null | 'invalid'> {

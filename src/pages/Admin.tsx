@@ -474,6 +474,8 @@ export const Admin: React.FC = () => {
   const [editingProductId, setEditingProductId] = useState<number | null>(null);
   const [selectedProductForDownload, setSelectedProductForDownload] = useState<any | null>(null);
   const [robotFile, setRobotFile] = useState<File | null>(null);
+  const [downloadSaving, setDownloadSaving] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
 
   const startEditProduct = (p: any) => {
     setEditingProductId(Number(p.id));
@@ -2648,7 +2650,10 @@ export const Admin: React.FC = () => {
     const res = await adminFetch('/api/admin/upload', {
       method: 'POST', headers: { ...authHeaders() }, body: formData
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({} as { url?: string; error?: string }));
+    if (!res.ok || !data.url) {
+      throw new Error(data.error || (res.status === 413 ? 'Arquivo muito grande (máx. 200 MB).' : `Falha no upload (HTTP ${res.status}).`));
+    }
     return data.url;
   };
 
@@ -5026,49 +5031,65 @@ try {
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                     Produto: <strong>{selectedProductForDownload.productName}</strong> — <code>{selectedProductForDownload.systemId}</code>
                   </p>
-                  <label>Upload do executável/zip</label>
-                  <input type="file" onChange={e => setRobotFile(e.target?.files?.[0] || null)} />
+                  <label>Upload do executável ou do zip</label>
+                  <input
+                    type="file"
+                    onChange={e => {
+                      setRobotFile(e.target?.files?.[0] || null);
+                      setDownloadError('');
+                    }}
+                  />
+                  {robotFile && (
+                    <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                      Selecionado: <strong>{robotFile.name}</strong> ({(robotFile.size / (1024 * 1024)).toFixed(1)} MB)
+                    </p>
+                  )}
                   <label>Versão (opcional)</label>
                   <input
                     value={String(selectedProductForDownload.downloadVersion || '')}
                     onChange={e => setSelectedProductForDownload((prev: any) => ({ ...prev, downloadVersion: e.target.value }))}
                     placeholder="ex: 1.0.3"
                   />
+                  {downloadError && <p className="oraculo-admin-error">{downloadError}</p>}
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                     <button
                       type="button"
                       className="btn-primary"
-                      disabled={!robotFile && !selectedProductForDownload.downloadVersion}
+                      disabled={downloadSaving}
                       onClick={async () => {
+                        if (!robotFile) {
+                          setDownloadError('O arquivo não entrou. Escolha o zip ou o instalador e confira o nome e o tamanho que aparecem aqui.');
+                          return;
+                        }
+                        setDownloadError('');
+                        setDownloadSaving(true);
                         try {
-                          let downloadUrl = selectedProductForDownload.downloadUrl as string | null;
-                          let downloadFileName = selectedProductForDownload.downloadFileName as string | null;
-                          if (robotFile) {
-                            const url = await uploadFile(robotFile);
-                            downloadUrl = url;
-                            downloadFileName = robotFile.name;
-                          }
+                          const downloadUrl = await uploadFile(robotFile);
                           const res = await adminFetch(`/api/admin/products/${selectedProductForDownload.id}`, {
                             method: 'PUT',
                             headers: { 'Content-Type': 'application/json', ...authHeaders() },
                             body: JSON.stringify({
                               downloadUrl,
-                              downloadFileName,
+                              downloadFileName: robotFile.name,
                               downloadVersion: selectedProductForDownload.downloadVersion || null
                             })
                           });
-                          if (res.ok) {
-                            alert('Download do robô atualizado.');
-                            setRobotFile(null);
-                            setSelectedProductForDownload(null);
-                            void fetchProducts();
-                          } else alert('Falha ao salvar.');
-                        } catch {
-                          alert('Falha no upload.');
+                          if (!res.ok) {
+                            const data = await res.json().catch(() => ({} as { error?: string }));
+                            throw new Error(data.error || 'Falha ao salvar o download.');
+                          }
+                          alert('Download do robô atualizado.');
+                          setRobotFile(null);
+                          setSelectedProductForDownload(null);
+                          void fetchProducts();
+                        } catch (err) {
+                          setDownloadError(err instanceof Error ? err.message : 'Falha no upload.');
+                        } finally {
+                          setDownloadSaving(false);
                         }
                       }}
                     >
-                      Salvar download
+                      {downloadSaving ? 'Enviando…' : 'Salvar download'}
                     </button>
                     {selectedProductForDownload.downloadUrl && (
                       <button

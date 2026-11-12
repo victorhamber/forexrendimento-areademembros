@@ -41,6 +41,15 @@ import {
 } from './lib/uploadMime.js';
 import { assertUploadDirectoryWritable, resolveUploadDirectory } from './lib/uploadDir.js';
 import {
+  assembleChunks,
+  assertChunkMeta,
+  chunkLockPath,
+  chunkMarkerPath,
+  partsDir,
+  storeChunk,
+  sweepOldParts,
+} from './lib/mediaChunks.js';
+import {
   applyEmailPlaceholders,
   buildResetEmailHtml,
   DEFAULT_RESET_BODY_PT,
@@ -982,6 +991,48 @@ app.get('/api/admin/media', adminAuthMiddleware, async (_req, res) => {
   }
 });
 
+async function persistUploadedMedia(
+  file: { filename: string; originalname: string; mimetype: string; size: number },
+  folderRaw: unknown,
+) {
+  let folderId = await resolveMediaFolderId(folderRaw);
+  if (folderId === 'invalid') return { error: 'Pasta inválida.', status: 400 as const };
+
+  const originalName = decodeUploadOriginalName(file.originalname || file.filename);
+  const mimeType = resolveUploadMime(file.mimetype, originalName);
+  const kind = detectMediaKind(file.mimetype, originalName);
+  const assetId = crypto.randomUUID();
+  const publicUrl = mediaAssetPublicFileUrl(assetId);
+  const createData = {
+    id: assetId,
+    originalName,
+    storedName: String(file.filename),
+    url: publicUrl,
+    mimeType,
+    kind,
+    sizeBytes: Number(file.size || 0),
+    folderId,
+  };
+
+  try {
+    const saved = await prisma.mediaAsset.create({
+      data: createData,
+      include: { folder: { select: { id: true, name: true } } },
+    });
+    return { asset: saved };
+  } catch (firstErr) {
+    const code = (firstErr as { code?: string })?.code;
+    if (code === 'P2003' && folderId) {
+      const saved = await prisma.mediaAsset.create({
+        data: { ...createData, folderId: null },
+        include: { folder: { select: { id: true, name: true } } },
+      });
+      return { asset: saved };
+    }
+    throw firstErr;
+  }
+}
+
 app.post('/api/admin/media', adminAuthMiddleware, (req, res, next) => {
   upload.single('file')(req, res, (err) => {
     if (respondMediaUploadError(err, res)) return;
@@ -990,46 +1041,9 @@ app.post('/api/admin/media', adminAuthMiddleware, (req, res, next) => {
 }, async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'Nenhum arquivo enviado.' });
-
-    let folderId = await resolveMediaFolderId(req.body?.folderId);
-    if (folderId === 'invalid') return res.status(400).json({ error: 'Pasta inválida.' });
-
-    const originalName = decodeUploadOriginalName(req.file.originalname || req.file.filename);
-    const mimeType = resolveUploadMime(req.file.mimetype, originalName);
-    const kind = detectMediaKind(req.file.mimetype, originalName);
-    const assetId = crypto.randomUUID();
-    const publicUrl = mediaAssetPublicFileUrl(assetId);
-
-    const createData = {
-      id: assetId,
-      originalName,
-      storedName: String(req.file.filename),
-      url: publicUrl,
-      mimeType,
-      kind,
-      sizeBytes: Number(req.file.size || 0),
-      folderId,
-    };
-
-    let saved;
-    try {
-      saved = await prisma.mediaAsset.create({
-        data: createData,
-        include: { folder: { select: { id: true, name: true } } },
-      });
-    } catch (firstErr) {
-      const code = (firstErr as { code?: string })?.code;
-      if (code === 'P2003' && folderId) {
-        saved = await prisma.mediaAsset.create({
-          data: { ...createData, folderId: null },
-          include: { folder: { select: { id: true, name: true } } },
-        });
-      } else {
-        throw firstErr;
-      }
-    }
-
-    res.json(saved);
+    const result = await persistUploadedMedia(req.file, req.body?.folderId);
+    if ('error' in result) return res.status(result.status).json({ error: result.error });
+    res.json(result.asset);
   } catch (err) {
     console.error('[Media upload]', err);
     if (req.file?.filename) {
@@ -1037,6 +1051,116 @@ app.post('/api/admin/media', adminAuthMiddleware, (req, res, next) => {
       fs.unlink(orphan, () => {});
     }
     res.status(500).json({ error: formatMediaUploadError(err) });
+  }
+});
+
+app.post('/api/admin/media/chunk', adminAuthMiddleware, (req, res, next) => {
+  upload.single('file')(req, res, (err) => {
+    if (respondMediaUploadError(err, res)) return;
+    next();
+  });
+}, async (req, res) => {
+  const tempPath = req.file?.path;
+  let assembledPath = '';
+  let lockHeld = false;
+  let uploadId = '';
+  try {
+    void sweepOldParts(uploadDir);
+    if (!req.file || !tempPath) return res.status(400).json({ error: 'Nenhum arquivo enviado.' });
+
+    uploadId = String(req.body?.uploadId || '');
+    const index = Number(req.body?.index);
+    const total = Number(req.body?.total);
+    const totalBytes = Number(req.body?.totalBytes);
+    const problem = assertChunkMeta({
+      uploadId,
+      index,
+      total,
+      totalBytes,
+      chunkBytes: req.file.size,
+    });
+    if (problem) {
+      await fs.promises.rm(tempPath, { force: true });
+      return res.status(400).json({ error: problem });
+    }
+
+    const isLast = index === total - 1;
+    if (isLast) {
+      const markerFile = chunkMarkerPath(uploadDir, uploadId);
+      if (fs.existsSync(markerFile)) {
+        const saved = JSON.parse(fs.readFileSync(markerFile, 'utf8')) as { id?: string };
+        if (saved.id) {
+          const existing = await prisma.mediaAsset.findUnique({
+            where: { id: saved.id },
+            include: { folder: { select: { id: true, name: true } } },
+          });
+          if (existing) {
+            await fs.promises.rm(tempPath, { force: true });
+            return res.json(existing);
+          }
+        }
+      }
+
+      const lockFile = chunkLockPath(uploadDir, uploadId);
+      await fs.promises.mkdir(path.dirname(lockFile), { recursive: true });
+      try {
+        const handle = await fs.promises.open(lockFile, 'wx');
+        await handle.close();
+        lockHeld = true;
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code !== 'EEXIST') throw err;
+        await fs.promises.rm(tempPath, { force: true });
+        return res.status(409).json({ error: 'O vídeo ainda está sendo salvo. Aguarde alguns segundos.' });
+      }
+    }
+
+    await storeChunk(uploadDir, uploadId, index, tempPath);
+    if (!isLast) return res.json({ ok: true, received: index + 1, total });
+
+    const originalName = String(req.body?.originalName || req.file.originalname || 'video.mp4');
+    const safeName = safeUploadFilename(originalName, req.file.mimetype);
+    const storedName = `${Date.now()}-${Math.round(Math.random() * 1e9)}-${safeName}`;
+    assembledPath = path.join(uploadDir, storedName);
+    const size = await assembleChunks(uploadDir, uploadId, total, assembledPath);
+    if (size !== totalBytes) {
+      await fs.promises.rm(assembledPath, { force: true });
+      assembledPath = '';
+      return res.status(400).json({ error: 'O vídeo chegou incompleto. Tente enviar de novo.' });
+    }
+
+    const result = await persistUploadedMedia(
+      {
+        filename: storedName,
+        originalname: originalName,
+        mimetype: req.file.mimetype,
+        size,
+      },
+      req.body?.folderId,
+    );
+    if ('error' in result) {
+      await fs.promises.rm(assembledPath, { force: true });
+      assembledPath = '';
+      return res.status(result.status).json({ error: result.error });
+    }
+
+    await fs.promises.mkdir(path.dirname(chunkMarkerPath(uploadDir, uploadId)), { recursive: true });
+    await fs.promises.writeFile(chunkMarkerPath(uploadDir, uploadId), JSON.stringify({ id: result.asset.id }));
+    await fs.promises.rm(partsDir(uploadDir, uploadId), { recursive: true, force: true });
+    res.json(result.asset);
+  } catch (err) {
+    console.error('[Media chunk]', err);
+    if (tempPath) await fs.promises.rm(tempPath, { force: true });
+    if (assembledPath) await fs.promises.rm(assembledPath, { force: true });
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') {
+      return res.status(409).json({ error: 'Faltou um pedaço do vídeo. Tente enviar de novo.' });
+    }
+    res.status(500).json({ error: formatMediaUploadError(err) });
+  } finally {
+    if (lockHeld && uploadId) {
+      await fs.promises.rm(chunkLockPath(uploadDir, uploadId), { force: true });
+    }
   }
 });
 

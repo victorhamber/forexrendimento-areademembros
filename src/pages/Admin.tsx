@@ -12,6 +12,7 @@ import { MEMBER_THEME_DEFAULTS, type MemberThemeKey } from '@shared/memberTheme'
 import { LessonRichTextEditor } from '../components/LessonRichTextEditor';
 import { sanitizeLessonBodyHtml } from '../lib/lessonBodyHtml';
 import { adminFetch, registerAdminSessionHandler, resetAdminSessionExpiredFlag } from '../lib/adminSession';
+import { postMediaAsset } from '../lib/uploadMediaChunked';
 import './Admin.css';
 
 const MEMBER_THEME_COLOR_FIELDS: { key: MemberThemeKey; label: string }[] = [
@@ -441,7 +442,9 @@ export const Admin: React.FC = () => {
   const [mediaFolderSaving, setMediaFolderSaving] = useState(false);
   const [mediaSearch, setMediaSearch] = useState('');
   const [mediaUploading, setMediaUploading] = useState(false);
+  const [mediaUploadProgress, setMediaUploadProgress] = useState('Enviando...');
   const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const mediaFileInputRef = useRef<HTMLInputElement | null>(null);
   const [editingShortLinkId, setEditingShortLinkId] = useState<number | null>(null);
   const emptyShortLinkForm = () => ({
     name: '',
@@ -4219,6 +4222,7 @@ export const Admin: React.FC = () => {
 
               <label>Arquivo</label>
               <input
+                ref={mediaFileInputRef}
                 type="file"
                 accept="image/*,.webp,video/*,audio/*,.pdf,.zip"
                 onChange={(e) => setMediaFile(e.target?.files?.[0] || null)}
@@ -4237,20 +4241,19 @@ export const Admin: React.FC = () => {
                   onClick={async () => {
                     if (!mediaFile) return;
                     setMediaUploading(true);
+                    setMediaUploadProgress('Enviando...');
                     try {
-                      const form = new FormData();
-                      form.append('file', mediaFile);
-                      if (mediaUploadFolderId) form.append('folderId', mediaUploadFolderId);
-                      const res = await adminFetch('/api/admin/media', {
-                        method: 'POST',
-                        headers: { ...authHeaders() },
-                        body: form
+                      const res = await postMediaAsset({
+                        file: mediaFile,
+                        folderId: mediaUploadFolderId,
+                        headers: authHeaders(),
+                        onProgress: setMediaUploadProgress,
                       });
                       if (!res.ok) {
                         const j = await res.json().catch(() => ({} as { error?: string }));
                         const fallback =
-                          res.status === 502 || res.status === 504
-                            ? 'Servidor indisponível (502/504). O app pode estar reiniciando após deploy, ou o proxy precisa encaminhar POST /api ao Node. Aguarde 1 minuto e tente de novo. No EasyPanel: volume em /app/uploads e UPLOAD_DIR=/app/uploads.'
+                          res.status === 502 || res.status === 504 || res.status === 524
+                            ? 'A conexão caiu no meio do vídeo. Tente de novo.'
                             : res.status === 413
                               ? 'Arquivo muito grande.'
                               : res.status === 401
@@ -4260,17 +4263,19 @@ export const Admin: React.FC = () => {
                         return;
                       }
                       alert('Mídia enviada com sucesso!');
+                      setMediaFolderFilter(mediaUploadFolderId || 'none');
                       setMediaFile(null);
+                      if (mediaFileInputRef.current) mediaFileInputRef.current.value = '';
                       void fetchMediaAssets();
                       void fetchMediaFolders();
                     } catch {
-                      alert('Erro de conexão no upload.');
+                      alert('A conexão caiu no meio do vídeo. Tente de novo.');
                     } finally {
                       setMediaUploading(false);
                     }
                   }}
                 >
-                  {mediaUploading ? 'Enviando...' : 'Enviar mídia'}
+                  {mediaUploading ? mediaUploadProgress : 'Enviar mídia'}
                 </button>
               </div>
             </div>

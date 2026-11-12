@@ -27,6 +27,7 @@ HTTP **502** significa que o proxy (Traefik/Nginx do EasyPanel) **não recebeu r
    - `client_max_body_size 200m;`
    - `proxy_read_timeout 120s;`
    - `proxy_send_timeout 120s;`
+   - Vídeo acima de 4 MB sai em pedaços (`POST /api/admin/media/chunk`). A Cloudflare corta um único envio que passa de ~100s; cada pedaço fica abaixo disso.
 
 ### Comando de migração manual (SSH/console do container)
 

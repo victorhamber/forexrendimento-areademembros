@@ -275,6 +275,15 @@ export function registerAdminForexRoutes(
     return Array.from(new Set(v)).join(', ');
   };
 
+  const readProductDownloadUrl = (raw: unknown): string | null => {
+    if (raw == null || String(raw).trim() === '') return null;
+    const value = String(raw).trim().slice(0, 2000);
+    if (value.startsWith('/uploads/') || value.startsWith('/api/')) return value;
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'https:') throw new Error('O link precisa ser https.');
+    return parsed.toString();
+  };
+
   app.post('/api/admin/products', adminAuth, async (req, res) => {
     const b = req.body as Record<string, unknown>;
     const p = await prisma.product.create({
@@ -295,6 +304,14 @@ export function registerAdminForexRoutes(
   app.put('/api/admin/products/:id', adminAuth, async (req, res) => {
     const id = parseInt(req.params.id, 10);
     const b = req.body as Record<string, unknown>;
+    let downloadUrl: string | null | undefined = undefined;
+    if (b.downloadUrl !== undefined) {
+      try {
+        downloadUrl = readProductDownloadUrl(b.downloadUrl);
+      } catch {
+        return res.status(400).json({ error: 'O link precisa ser https.' });
+      }
+    }
     const p = await prisma.product.update({
       where: { id },
       data: {
@@ -303,7 +320,7 @@ export function registerAdminForexRoutes(
         description: b.description !== undefined ? (b.description ? String(b.description) : null) : undefined,
         offerCode: b.offerCode !== undefined ? normalizeProductCsv(b.offerCode) : undefined,
         plano: b.plano !== undefined ? (b.plano ? String(b.plano) : null) : undefined,
-        downloadUrl: b.downloadUrl !== undefined ? (b.downloadUrl ? String(b.downloadUrl) : null) : undefined,
+        downloadUrl,
         downloadFileName:
           b.downloadFileName !== undefined ? (b.downloadFileName ? String(b.downloadFileName) : null) : undefined,
         downloadVersion:

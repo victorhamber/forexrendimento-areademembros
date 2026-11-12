@@ -474,6 +474,8 @@ export const Admin: React.FC = () => {
   const [editingProductId, setEditingProductId] = useState<number | null>(null);
   const [selectedProductForDownload, setSelectedProductForDownload] = useState<any | null>(null);
   const [robotFile, setRobotFile] = useState<File | null>(null);
+  const [downloadSource, setDownloadSource] = useState<'file' | 'link'>('file');
+  const [externalDownloadUrl, setExternalDownloadUrl] = useState('');
   const [downloadSaving, setDownloadSaving] = useState(false);
   const [downloadError, setDownloadError] = useState('');
 
@@ -5024,25 +5026,63 @@ try {
             <div className="admin-form">
               <h3>Download do robô</h3>
               <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 6 }}>
-                Selecione um produto na tabela para enviar/atualizar o arquivo e a versão.
+                Selecione um produto na tabela. O download pode ser um arquivo daqui ou um link, como o do Google Drive.
               </p>
               {selectedProductForDownload ? (
                 <>
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                     Produto: <strong>{selectedProductForDownload.productName}</strong> — <code>{selectedProductForDownload.systemId}</code>
                   </p>
-                  <label>Upload do executável ou do zip</label>
-                  <input
-                    type="file"
-                    onChange={e => {
-                      setRobotFile(e.target?.files?.[0] || null);
-                      setDownloadError('');
-                    }}
-                  />
-                  {robotFile && (
-                    <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                      Selecionado: <strong>{robotFile.name}</strong> ({(robotFile.size / (1024 * 1024)).toFixed(1)} MB)
-                    </p>
+                  <label>Origem do download</label>
+                  <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 8 }}>
+                    <label className="oraculo-admin-check">
+                      <input
+                        type="radio"
+                        name="download-source"
+                        checked={downloadSource === 'file'}
+                        onChange={() => { setDownloadSource('file'); setDownloadError(''); }}
+                      />
+                      Arquivo do computador
+                    </label>
+                    <label className="oraculo-admin-check">
+                      <input
+                        type="radio"
+                        name="download-source"
+                        checked={downloadSource === 'link'}
+                        onChange={() => { setDownloadSource('link'); setDownloadError(''); }}
+                      />
+                      Link externo
+                    </label>
+                  </div>
+                  {downloadSource === 'file' ? (
+                    <>
+                      <label>Arquivo</label>
+                      <input
+                        type="file"
+                        onChange={e => {
+                          setRobotFile(e.target?.files?.[0] || null);
+                          setDownloadError('');
+                        }}
+                      />
+                      {robotFile && (
+                        <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                          Selecionado: <strong>{robotFile.name}</strong> ({(robotFile.size / (1024 * 1024)).toFixed(1)} MB)
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <label>Link (https)</label>
+                      <input
+                        type="url"
+                        placeholder="https://drive.google.com/…"
+                        value={externalDownloadUrl}
+                        onChange={e => { setExternalDownloadUrl(e.target.value); setDownloadError(''); }}
+                      />
+                      <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                        No Google Drive, deixe o arquivo como qualquer pessoa com o link.
+                      </p>
+                    </>
                   )}
                   <label>Versão (opcional)</label>
                   <input
@@ -5057,20 +5097,42 @@ try {
                       className="btn-primary"
                       disabled={downloadSaving}
                       onClick={async () => {
-                        if (!robotFile) {
-                          setDownloadError('O arquivo não entrou. Escolha o zip ou o instalador e confira o nome e o tamanho que aparecem aqui.');
+                        let downloadUrl = '';
+                        let downloadFileName = '';
+                        if (downloadSource === 'link') {
+                          const link = externalDownloadUrl.trim();
+                          let parsed: URL;
+                          try {
+                            parsed = new URL(link);
+                          } catch {
+                            setDownloadError('Cole um link que comece com https://');
+                            return;
+                          }
+                          if (parsed.protocol !== 'https:') {
+                            setDownloadError('O link precisa começar com https://');
+                            return;
+                          }
+                          downloadUrl = parsed.toString();
+                          downloadFileName = parsed.hostname.includes('drive.google.com')
+                            ? 'Google Drive'
+                            : (parsed.pathname.split('/').filter(Boolean).pop() || 'link externo');
+                        } else if (!robotFile) {
+                          setDownloadError('O arquivo não entrou. Escolha o instalador e confira o nome e o tamanho que aparecem aqui.');
                           return;
                         }
                         setDownloadError('');
                         setDownloadSaving(true);
                         try {
-                          const downloadUrl = await uploadFile(robotFile);
+                          if (downloadSource === 'file' && robotFile) {
+                            downloadUrl = await uploadFile(robotFile);
+                            downloadFileName = robotFile.name;
+                          }
                           const res = await adminFetch(`/api/admin/products/${selectedProductForDownload.id}`, {
                             method: 'PUT',
                             headers: { 'Content-Type': 'application/json', ...authHeaders() },
                             body: JSON.stringify({
                               downloadUrl,
-                              downloadFileName: robotFile.name,
+                              downloadFileName,
                               downloadVersion: selectedProductForDownload.downloadVersion || null
                             })
                           });
@@ -5089,7 +5151,7 @@ try {
                         }
                       }}
                     >
-                      {downloadSaving ? 'Enviando…' : 'Salvar download'}
+                      {downloadSaving ? (downloadSource === 'link' ? 'Salvando…' : 'Enviando…') : 'Salvar download'}
                     </button>
                     {selectedProductForDownload.downloadUrl && (
                       <button
@@ -5181,7 +5243,16 @@ try {
                         <button
                           type="button"
                           className="btn-secondary-sm"
-                          onClick={() => { setSelectedProductForDownload(p); setRobotFile(null); cancelEditProduct(); }}
+                          onClick={() => {
+                            const url = String(p.downloadUrl || '');
+                            const external = /^https:\/\//i.test(url);
+                            setDownloadSource(external ? 'link' : 'file');
+                            setExternalDownloadUrl(external ? url : '');
+                            setSelectedProductForDownload(p);
+                            setRobotFile(null);
+                            setDownloadError('');
+                            cancelEditProduct();
+                          }}
                         >
                           Gerenciar download
                         </button>

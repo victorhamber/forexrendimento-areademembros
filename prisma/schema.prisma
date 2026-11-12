@@ -373,6 +373,7 @@ model OraculoNotification {
   popup     Boolean  @default(true)
   silent    Boolean  @default(false)
   kind      String   @default("marketing")
+  offerCode String   @default("")
   startsAt  DateTime
   expiresAt DateTime
   enabled   Boolean  @default(true)

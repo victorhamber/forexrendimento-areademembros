@@ -31,7 +31,9 @@ JSON público (sem login, sem dado de conta):
 }
 ```
 
-O Oráculo lê `id`, `title`, `body`, `starts_at`, `expires_at`, `url`, `media_url`, `popup`, `silent`, `kind`. Imagem (png, jpg, gif, webp) ou vídeo (mp4, webm). Teto: 30 mensagens, 100 KB.
+O Oráculo lê `id`, `title`, `body`, `starts_at`, `expires_at`, `url`, `media_url`, `popup`, `silent`, `kind` e, quando a mensagem tem público, `offer_code`. Imagem (png, jpg, gif, webp) ou vídeo (mp4, webm). Teto: 30 mensagens, 100 KB.
+
+No painel, **Público** lista as ofertas dos produtos cujo system id é `oraculo`. O código sai do cadastro. Sem oferta, todo mundo deste servidor vê, inclusive um aviso de atualização. Com oferta, só a licença com esse `offer_code`. A barra de publicidade não tem público.
 
 ## Publicidade (card da barra)
 

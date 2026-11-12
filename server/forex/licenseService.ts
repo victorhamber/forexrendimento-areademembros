@@ -340,6 +340,8 @@ export async function validateLicenseHandler(
               ? 'Licença válida. Conta MetaTrader vinculada automaticamente.'
               : 'Licença válida.',
             code: 'LICENSE_OK',
+            system_id: String(license.systemId || system_id).trim(),
+            offer_code: String(license.offerCode || '').trim(),
             data_expiracao: license.dataExpiracao?.toISOString() ?? null,
             account_bound: accountBound,
           },

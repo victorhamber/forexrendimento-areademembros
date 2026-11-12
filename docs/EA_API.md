@@ -42,6 +42,8 @@ Base URL de exemplo: `https://seu-dominio.com` — todas as rotas abaixo são re
 | API Key ausente ou inválida | 403 | `{"status":"error","message":"Unauthorized: invalid or missing X-API-Key"}` |
 | Rate limit (60 req/min por IP) | 429 | `{"status":"error","message":"Rate limit exceeded. Try again later."}` |
 
+No sucesso, o corpo também traz `offer_code` da licença. Vazio quando a licença não tem oferta. O Oráculo usa esse código para filtrar o sininho.
+
 **EA CloseGuard:** na revalidação periódica, remove o expert com `LICENSE_INACTIVE`, `LICENSE_EXPIRED`, `ACCOUNT_MISMATCH` ou `LICENSE_NOT_FOUND` (após 3 confirmações seguidas). Falha de rede **não** derruba o robô do gráfico.
 
 **Cache:** sucesso e revogação definitiva (`LICENSE_INACTIVE` / `LICENSE_EXPIRED`) em memória. Erros soft (conta/produto) **não** são cacheados, para não “grudar” um bloqueio falso. Auto-bind invalida o cache do e-mail.

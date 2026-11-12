@@ -59,6 +59,7 @@ type NotificationRow = {
   popup: boolean;
   silent: boolean;
   kind: string;
+  offerCode?: string;
   startsAt: Date;
   expiresAt: Date;
   enabled: boolean;
@@ -88,7 +89,47 @@ export function publicNotification(row: NotificationRow, base = getMemberAppUrl(
     popup: Boolean(row.popup),
     silent: Boolean(row.silent),
     kind: String(row.kind || 'marketing').slice(0, 32) || 'marketing',
+    ...(String(row.offerCode || '').trim()
+      ? { offer_code: String(row.offerCode).trim().slice(0, 80) }
+      : {}),
   };
+}
+
+export type OfferChoice = { code: string; name: string; plano: string };
+
+export function foldToken(raw: string): string {
+  return raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+export function splitCodes(raw: string | null | undefined): string[] {
+  return String(raw || '')
+    .split(/[,;]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+export function oraculoOfferChoices(
+  products: Array<{ productName: string; systemId: string; offerCode: string | null; plano: string | null }>
+): OfferChoice[] {
+  const out: OfferChoice[] = [];
+  const seen = new Set<string>();
+  for (const product of products) {
+    if (!splitCodes(product.systemId).some((id) => foldToken(id) === 'oraculo')) continue;
+    for (const code of splitCodes(product.offerCode)) {
+      const key = foldToken(code);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push({ code, name: product.productName, plano: String(product.plano || '') });
+    }
+  }
+  return out;
+}
+
+export function canonicalOffer(raw: unknown, choices: OfferChoice[]): string | null {
+  const text = String(raw ?? '').trim();
+  if (!text || ['*', 'todos', 'todas', 'all'].includes(foldToken(text))) return '';
+  const found = choices.find((item) => foldToken(item.code) === foldToken(text));
+  return found ? found.code : null;
 }
 
 export function publicAd(row: AdRow, base = getMemberAppUrl()) {

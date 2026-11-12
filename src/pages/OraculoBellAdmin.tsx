@@ -12,6 +12,8 @@ import {
 
 type AuthHeaders = () => Record<string, string>;
 
+type Offer = { code: string; name: string; plano: string };
+
 type Message = {
   id: string;
   slug: string;
@@ -22,6 +24,7 @@ type Message = {
   popup: boolean;
   silent: boolean;
   kind: string;
+  offerCode?: string;
   startsAt: string;
   expiresAt: string;
   enabled: boolean;
@@ -35,10 +38,19 @@ type FormState = {
   mediaUrl: string;
   popup: boolean;
   silent: boolean;
+  offerCode: string;
   startsAt: string;
   expiresAt: string;
   enabled: boolean;
 };
+
+function audienceLabel(code: string, offers: Offer[]): string {
+  const text = code.trim();
+  if (!text) return 'Todos neste servidor';
+  const found = offers.find((item) => item.code.toLowerCase() === text.toLowerCase());
+  if (!found) return text;
+  return `${found.name}${found.plano ? ` · ${found.plano}` : ''} · ${found.code}`;
+}
 
 function emptyForm(): FormState {
   const window = defaultWindow();
@@ -50,6 +62,7 @@ function emptyForm(): FormState {
     mediaUrl: '',
     popup: true,
     silent: false,
+    offerCode: '',
     startsAt: window.startsAt,
     expiresAt: window.expiresAt,
     enabled: true,
@@ -65,6 +78,7 @@ function fromRow(row: Message): FormState {
     mediaUrl: row.mediaUrl,
     popup: row.popup,
     silent: row.silent,
+    offerCode: row.offerCode || '',
     startsAt: toLocalInput(row.startsAt),
     expiresAt: toLocalInput(row.expiresAt),
     enabled: row.enabled,
@@ -79,6 +93,7 @@ export function OraculoBellAdmin({
   publicUrl: string;
 }) {
   const [rows, setRows] = useState<Message[]>([]);
+  const [offers, setOffers] = useState<Offer[]>([]);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,8 +106,16 @@ export function OraculoBellAdmin({
     setRows((await res.json()) as Message[]);
   };
 
+  const loadOffers = async () => {
+    const res = await fetch('/api/admin/oraculo/offers', { headers: authHeaders() });
+    if (!res.ok) return;
+    const data = (await res.json()) as { offers?: Offer[] };
+    setOffers(Array.isArray(data.offers) ? data.offers : []);
+  };
+
   useEffect(() => {
     void load().catch((err: unknown) => setError(err instanceof Error ? err.message : 'Falha ao carregar.'));
+    void loadOffers().catch(() => setError('Não foi possível carregar as ofertas.'));
     // Carrega uma vez ao abrir a aba.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -120,6 +143,7 @@ export function OraculoBellAdmin({
         mediaUrl: form.mediaUrl,
         popup: form.popup,
         silent: form.silent,
+        offerCode: form.offerCode,
         startsAt: fromLocalInput(form.startsAt),
         expiresAt: fromLocalInput(form.expiresAt),
         enabled: form.enabled,
@@ -174,9 +198,26 @@ export function OraculoBellAdmin({
         >
           <h2>{editingId ? 'Editar mensagem' : 'Nova mensagem do sininho'}</h2>
           <p className="oraculo-admin-help">
-            Vai para o sininho do Oráculo autenticado na Forex Rendimento: título, texto, imagem ou vídeo, e um botão com link.
+            Vai para o sininho do Oráculo autenticado na Forex Rendimento. Sem oferta, todo mundo deste servidor vê. Com uma oferta, só quem tem essa licença.
             Quem já recebeu o mesmo id não vê de novo. Não chega em quem entrou pela AutoFintech.
           </p>
+          <label>Público</label>
+          <select
+            value={form.offerCode}
+            onChange={(e) => setForm((p) => ({ ...p, offerCode: e.target.value }))}
+          >
+            <option value="">Todos neste servidor</option>
+            {offers.map((offer) => (
+              <option key={offer.code} value={offer.code}>
+                {offer.name}
+                {offer.plano ? ` · ${offer.plano}` : ''} · {offer.code}
+              </option>
+            ))}
+            {form.offerCode &&
+              !offers.some((offer) => offer.code.toLowerCase() === form.offerCode.toLowerCase()) && (
+                <option value={form.offerCode}>{form.offerCode} (código gravado)</option>
+              )}
+          </select>
           <label>Título</label>
           <input
             value={form.title}
@@ -302,6 +343,7 @@ export function OraculoBellAdmin({
               <span>Aviso</span>
             </div>
             <strong>{form.title || 'Título da mensagem'}</strong>
+            <span className="oraculo-admin-help">{audienceLabel(form.offerCode, offers)}</span>
             {previewMedia?.kind === 'image' && (
               <img src={previewMedia.url} alt="" className="oraculo-bell-preview__media" />
             )}
@@ -336,6 +378,7 @@ export function OraculoBellAdmin({
               <tr>
                 <th>Status</th>
                 <th>Título</th>
+                <th>Público</th>
                 <th>Id</th>
                 <th>Janela</th>
                 <th></th>
@@ -344,7 +387,7 @@ export function OraculoBellAdmin({
             <tbody>
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="admin-table-muted">
+                  <td colSpan={6} className="admin-table-muted">
                     Nenhuma mensagem ainda. Publique a primeira ao lado.
                   </td>
                 </tr>
@@ -359,6 +402,7 @@ export function OraculoBellAdmin({
                       </span>
                     </td>
                     <td>{row.title}</td>
+                    <td>{audienceLabel(row.offerCode || '', offers)}</td>
                     <td>
                       <code>{row.slug}</code>
                     </td>

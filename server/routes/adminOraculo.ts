@@ -8,6 +8,8 @@ import {
   parseWhen,
   slugify,
   absolutizeHttps,
+  canonicalOffer,
+  oraculoOfferChoices,
 } from '../lib/oraculoFeed.js';
 
 type AdminAuth = (req: express.Request, res: express.Response, next: express.NextFunction) => void;
@@ -29,6 +31,21 @@ export function registerAdminOraculoRoutes(
   prisma: PrismaClient,
   adminAuth: AdminAuth
 ) {
+  const resolveOffer = async (raw: unknown): Promise<string | null> => {
+    const products = await prisma.product.findMany({
+      select: { productName: true, systemId: true, offerCode: true, plano: true },
+    });
+    return canonicalOffer(raw, oraculoOfferChoices(products));
+  };
+
+  app.get('/api/admin/oraculo/offers', adminAuth, async (_req, res) => {
+    const products = await prisma.product.findMany({
+      select: { productName: true, systemId: true, offerCode: true, plano: true },
+      orderBy: { id: 'asc' },
+    });
+    res.json({ offers: oraculoOfferChoices(products) });
+  });
+
   app.get('/api/admin/oraculo/notifications', adminAuth, async (_req, res) => {
     const rows = await prisma.oraculoNotification.findMany({
       orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
@@ -56,6 +73,10 @@ export function registerAdminOraculoRoutes(
       if (url && !isHttpsPage(absolutizeHttps(url))) {
         return res.status(400).json({ error: 'O link precisa ser HTTPS.' });
       }
+      const offerCode = await resolveOffer(body.offerCode ?? body.offer_code);
+      if (offerCode == null) {
+        return res.status(400).json({ error: 'Escolha uma oferta do Oráculo neste servidor, ou deixe para todos.' });
+      }
       const slug = uniqueSlug(String(body.slug || title));
       const row = await prisma.oraculoNotification.create({
         data: {
@@ -67,6 +88,7 @@ export function registerAdminOraculoRoutes(
           popup: body.popup !== false,
           silent: Boolean(body.silent),
           kind: String(body.kind || 'marketing').slice(0, 32) || 'marketing',
+          offerCode,
           startsAt,
           expiresAt,
           enabled: body.enabled !== false,
@@ -98,6 +120,11 @@ export function registerAdminOraculoRoutes(
       if (url && !isHttpsPage(absolutizeHttps(url))) {
         return res.status(400).json({ error: 'O link precisa ser HTTPS.' });
       }
+      const incomingOffer = body.offerCode ?? body.offer_code;
+      const offerCode = incomingOffer == null ? current.offerCode : await resolveOffer(incomingOffer);
+      if (offerCode == null) {
+        return res.status(400).json({ error: 'Escolha uma oferta do Oráculo neste servidor, ou deixe para todos.' });
+      }
       let slug = current.slug;
       if (typeof body.slug === 'string' && body.slug.trim() && body.slug.trim() !== current.slug) {
         slug = slugify(body.slug, current.slug);
@@ -113,6 +140,7 @@ export function registerAdminOraculoRoutes(
           popup: body.popup == null ? current.popup : Boolean(body.popup),
           silent: body.silent == null ? current.silent : Boolean(body.silent),
           kind: String(body.kind ?? current.kind).slice(0, 32) || 'marketing',
+          offerCode,
           startsAt,
           expiresAt,
           enabled: body.enabled == null ? current.enabled : Boolean(body.enabled),

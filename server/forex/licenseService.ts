@@ -12,6 +12,7 @@ import {
 import { assertDesafioAccountAllowed } from '../lib/desafioAccountCheck.js';
 import { fireLicenseExpiryUpdatedNotify } from '../lib/licenseAdminNotification.js';
 import { log } from '../lib/logger.js';
+import { issueOraculoEventTicket } from './oraculoLicenseEvents.js';
 
 const ACTIVE = 'ativa';
 const EXPIRED = 'expirada';
@@ -173,7 +174,7 @@ function resolveLicenseDenial(
 
 export async function validateLicenseHandler(
   prisma: PrismaClient,
-  body: { email?: string; numero_conta?: string; system_id?: string; license_id?: number | string }
+  body: { email?: string; numero_conta?: string; system_id?: string; license_id?: number | string; license_events?: boolean }
 ) {
   const email = (body.email || '').trim().toLowerCase();
   const numero_conta = String(body.numero_conta || '').trim();
@@ -201,7 +202,8 @@ export async function validateLicenseHandler(
   }
 
   const cacheKey = `license_validation_${email}_${numero_conta}_${system_id}`;
-  const hit = cacheGet(cacheKey);
+  const wantsEvents = body.license_events === true && system_id.toLowerCase() === 'oraculo';
+  const hit = wantsEvents ? undefined : cacheGet(cacheKey);
   if (hit) {
     return { status: hit.status, json: hit.body };
   }
@@ -377,6 +379,10 @@ export async function validateLicenseHandler(
 
   cacheLicenseResult(email, numero_conta, system_id, result.status, result.json);
   logLicenseFailure(email, numero_conta, system_id, result.status, result.json as { message?: string });
+  if (wantsEvents && result.status === 200 && license) {
+    const ticket = issueOraculoEventTicket(license);
+    if (ticket) return { ...result, json: { ...result.json, license_event_ticket: ticket } };
+  }
   return result;
 }
 

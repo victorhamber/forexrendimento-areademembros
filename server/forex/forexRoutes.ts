@@ -5,6 +5,7 @@ import { getForexApiKeys, getForexWebhookToken } from '../lib/apiSettings.js';
 import { extractHotmartWebhookToken } from '../lib/appUrls.js';
 import { checkRateLimit } from '../lib/rateLimitMem.js';
 import { log } from '../lib/logger.js';
+import { createOraculoLicenseStream } from './oraculoLicenseEvents.js';
 import { validateLicenseHandler } from './licenseService.js';
 import { processLicenseWebhook } from './webhookLicenseProcessor.js';
 import { submitPerformance } from './performanceSubmit.js';
@@ -20,6 +21,13 @@ function clientIp(req: express.Request): string {
 
 export function registerForexRoutes(app: express.Application, prisma: PrismaClient) {
   const router = express.Router();
+  const streamLicenseEvents = createOraculoLicenseStream(prisma);
+  app.get('/api/oraculo/v1/license-events', async (req, res) => {
+    if (!checkRateLimit('oraculo_events_' + (req.ip ?? 'unknown'), 120, 60_000)) {
+      return res.sendStatus(429);
+    }
+    await streamLicenseEvents(req, res);
+  });
 
   const validate = async (req: express.Request, res: express.Response) => {
     const ip = clientIp(req);

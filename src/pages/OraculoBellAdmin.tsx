@@ -20,6 +20,7 @@ type Message = {
   title: string;
   body: string;
   url: string;
+  buttonText: string;
   mediaUrl: string;
   popup: boolean;
   silent: boolean;
@@ -35,6 +36,7 @@ type FormState = {
   title: string;
   body: string;
   url: string;
+  buttonText: string;
   mediaUrl: string;
   popup: boolean;
   silent: boolean;
@@ -59,6 +61,7 @@ function emptyForm(): FormState {
     title: '',
     body: '',
     url: '',
+    buttonText: '',
     mediaUrl: '',
     popup: true,
     silent: false,
@@ -75,6 +78,7 @@ function fromRow(row: Message): FormState {
     title: row.title,
     body: row.body,
     url: row.url,
+    buttonText: row.buttonText ?? '',
     mediaUrl: row.mediaUrl,
     popup: row.popup,
     silent: row.silent,
@@ -140,6 +144,7 @@ export function OraculoBellAdmin({
         title: form.title,
         body: form.body,
         url: form.url,
+        buttonText: form.buttonText.trim(),
         mediaUrl: form.mediaUrl,
         popup: form.popup,
         silent: form.silent,
@@ -233,12 +238,22 @@ export function OraculoBellAdmin({
             maxLength={2000}
             required
           />
-          <label>Link do botão (HTTPS, opcional)</label>
+          <label>Link do botão ou do arquivo para baixar (HTTPS, opcional)</label>
           <input
             type="url"
             placeholder="https://…"
             value={form.url}
             onChange={(e) => setForm((p) => ({ ...p, url: e.target.value }))}
+          />
+          <small>Para uma atualização, cole o link HTTPS do arquivo hospedado. A imagem ou o vídeo é opcional.</small>
+          <label htmlFor="oraculo-button-text">Texto do botão (opcional)</label>
+          <input
+            id="oraculo-button-text"
+            type="text"
+            maxLength={48}
+            placeholder="Abrir conteúdo"
+            value={form.buttonText}
+            onChange={(e) => setForm((p) => ({ ...p, buttonText: e.target.value }))}
           />
           <label>Imagem ou vídeo (HTTPS)</label>
           <input
@@ -248,7 +263,7 @@ export function OraculoBellAdmin({
             onChange={(e) => setForm((p) => ({ ...p, mediaUrl: e.target.value }))}
           />
           <label className="oraculo-admin-file">
-            Enviar arquivo
+            Enviar imagem ou vídeo
             <input
               type="file"
               accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm"
@@ -351,7 +366,7 @@ export function OraculoBellAdmin({
               <video src={previewMedia.url} className="oraculo-bell-preview__media" controls muted />
             )}
             <p>{form.body || 'O texto da mensagem aparece aqui, com o botão de link embaixo.'}</p>
-            {form.url.trim() && <span className="oraculo-bell-preview__btn">Abrir conteúdo</span>}
+            {form.url.trim() && <span className="oraculo-bell-preview__btn">{form.buttonText.trim() || 'Abrir conteúdo'}</span>}
           </div>
           <p className="oraculo-admin-help">
             Endereço que o Oráculo consulta:

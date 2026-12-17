@@ -1,5 +1,6 @@
 import { getMemberAppUrl } from './appUrls.js';
 
+export const notificationProvider = 'forexrendimento';
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp)(\?|#|$)/i;
 const VIDEO_EXT = /\.(mp4|webm)(\?|#|$)/i;
 const PUBLIC_MEDIA = /\/api\/public\/media\/[^/]+\/(file|download)(\?|#|$)/i;
@@ -55,6 +56,7 @@ type NotificationRow = {
   title: string;
   body: string;
   url: string;
+  buttonText?: string;
   mediaUrl: string;
   popup: boolean;
   silent: boolean;
@@ -85,6 +87,8 @@ export function publicNotification(row: NotificationRow, base = getMemberAppUrl(
     starts_at: toIsoZ(row.startsAt),
     expires_at: toIsoZ(row.expiresAt),
     url: isHttpsPage(link) ? link : '',
+    provider: notificationProvider,
+    button_text: row.buttonText?.trim() || '',
     media_url: isHttpsMedia(media) ? media : '',
     popup: Boolean(row.popup),
     silent: Boolean(row.silent),

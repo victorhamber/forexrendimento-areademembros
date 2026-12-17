@@ -1,3 +1,4 @@
+import { notificationProvider } from '../lib/oraculoFeed.js';
 import express from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { checkRateLimit } from '../lib/rateLimitMem.js';
@@ -23,7 +24,7 @@ export function registerOraculoPublicRoutes(app: express.Application, prisma: Pr
     try {
       if (kind === 'notifications') {
         const rows = await prisma.oraculoNotification.findMany({
-          where: { enabled: true, expiresAt: { gt: now } },
+          where: { provider: notificationProvider, enabled: true, expiresAt: { gt: now } },
           orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
           take: 40,
         });

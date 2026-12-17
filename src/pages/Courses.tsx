@@ -327,7 +327,7 @@ export function Courses({ userId, lang, initialSlug, onInitialSlugConsumed, auth
     allCourseLessons.forEach((l, idx) => lessonOrder.set(l.id, idx + 1));
     const suggestedLesson = firstSuggestedLesson(activeCourse, progress);
     return (
-      <div className="courses-page">
+      <div className="courses-page courses-page--watch">
         <section className="course-detail-header">
           <h1 className="course-detail-title">{activeCourse.title}</h1>
           <p className="course-detail-sub">
@@ -453,7 +453,7 @@ export function Courses({ userId, lang, initialSlug, onInitialSlugConsumed, auth
                 </div>
               </div>
             ) : (
-              <div className="lesson-video lesson-video--empty">Selecione uma aula na coluna da esquerda.</div>
+              <div className="lesson-video lesson-video--empty">Selecione uma aula na lista.</div>
             )}
           </div>
         </section>

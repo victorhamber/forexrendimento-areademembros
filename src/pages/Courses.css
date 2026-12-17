@@ -295,8 +295,8 @@
 
 .course-player-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
-  grid-template-areas: "main sidebar";
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "main" "sidebar";
   gap: 16px;
   align-items: start;
 }
@@ -307,7 +307,7 @@
   border-radius: var(--radius-lg);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0.01));
   padding: 12px;
-  max-height: calc(100dvh - 260px);
+  min-width: 0;
   overflow: auto;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
 }
@@ -721,17 +721,39 @@
 }
 
 /* ========== RESPONSIVE ========== */
-@media (max-width: 600px) {
-  .course-player-layout {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      "sidebar"
-      "main";
-  }
+.app-main > .member-tab-panel > .courses-page.courses-page--watch, .app-main > .courses-page.courses-page--watch {
+  width: 100%;
+  max-width: 1860px;
+  min-width: 0;
+  padding: clamp(10px, 1.5vw, 20px);
+  container: lesson / inline-size;
+  overflow-wrap: anywhere;
+}
 
-  .course-player-sidebar {
-    max-height: none;
+.courses-page--watch .lesson-info-action,
+.courses-page--watch .lesson-info-footer button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+  justify-content: center;
+}
+
+@container lesson (min-width: 980px) {
+  .course-player-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(304px, 31%, 420px);
+    grid-template-areas: "main sidebar";
   }
+  .course-player-sidebar {
+    max-height: max(300px, calc(100dvh - 240px));
+  }
+}
+
+@container lesson (max-width: 700px) {
+  .course-player-main .lesson-content { padding: 8px; }
+  .lesson-info-footer button { flex: 1 1 155px; }
+}
+
+@media (max-width: 600px) {
 
   .lesson-topbar {
     padding: 8px 12px;

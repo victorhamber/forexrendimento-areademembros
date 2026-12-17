@@ -193,6 +193,17 @@ export function OraculoBellAdmin({
 
   return (
     <div className="admin-content admin-content--stack">
+      <button type="button" onClick={async () => {
+        try {
+          const res = await fetch('/api/admin/oraculo/study', {headers: authHeaders()});
+          if (!res.ok || !res.headers.get('content-type')?.includes('application/json')) throw new Error();
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(await res.blob());
+          link.download = 'sombra-' + location.hostname + '.json';
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+        } catch { setError('Falha ao baixar o histórico do modo sombra.'); }
+      }}>Baixar histórico do modo sombra de todos os usuários</button>
       <div className="oraculo-admin-grid">
         <form
           className="admin-form"

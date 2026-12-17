@@ -402,3 +402,10 @@ model OraculoAd {
 
   @@index([enabled, expiresAt, sortOrder])
 }
+
+model OraculoStudy {
+  id String @id
+  provider String
+  payload Json
+  @@index([provider, id])
+}

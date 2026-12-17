@@ -136,3 +136,11 @@ export function createOraculoLicenseStream(prisma: PrismaClient) {
     res.write(': connected\n\n');
   };
 }
+
+export async function studyAccess(prisma: PrismaClient, header: string) {
+  const ticket = readTicket(header);
+  if (!ticket) return false;
+  const row = await prisma.license.findUnique({where:{id:ticket.id}});
+  return !!row && fingerprint(row) === ticket.binding && row.statusLicenca === 'ativa' &&
+    (!row.dataExpiracao || row.dataExpiracao.getTime() > Date.now());
+}

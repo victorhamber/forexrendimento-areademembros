@@ -16,6 +16,7 @@ import { registerMemberApiRoutes } from './routes/memberApi.js';
 import { registerEadAndTrialRoutes } from './routes/eadAndTrial.js';
 import { registerTashWebhookRoutes } from './routes/tashWebhook.js';
 import { registerAdminForexRoutes } from './routes/adminForex.js';
+import { registerStudy } from './routes/oraculoStudy.js';
 import { registerAdminOraculoRoutes } from './routes/adminOraculo.js';
 import { registerOraculoPublicRoutes } from './routes/oraculoPublic.js';
 import { startScheduledJobs } from './jobs/scheduler.js';
@@ -888,6 +889,7 @@ app.post('/api/admin/login', (req, res) => {
 // ADMIN DASHBOARD ROUTES
 // ==========================================
 registerAdminForexRoutes(app, prisma, adminAuthMiddleware);
+registerStudy(app, prisma, adminAuthMiddleware);
 registerAdminOraculoRoutes(app, prisma, adminAuthMiddleware);
 
 app.get('/api/admin/categories', adminAuthMiddleware, async (req, res) => {

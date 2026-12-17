@@ -369,6 +369,8 @@ model OraculoNotification {
   title     String
   body      String
   url       String   @default("")
+  provider   String   @default("forexrendimento")
+  buttonText String  @default("")
   mediaUrl  String   @default("")
   popup     Boolean  @default(true)
   silent    Boolean  @default(false)
@@ -399,4 +401,11 @@ model OraculoAd {
   updatedAt DateTime @updatedAt
 
   @@index([enabled, expiresAt, sortOrder])
+}
+
+model OraculoStudy {
+  id String @id
+  provider String
+  payload Json
+  @@index([provider, id])
 }

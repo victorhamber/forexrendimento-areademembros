@@ -1,3 +1,4 @@
+import { notificationProvider } from '../lib/oraculoFeed.js';
 import express from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { formatPrismaError } from '../lib/prismaErrors.js';
@@ -48,6 +49,7 @@ export function registerAdminOraculoRoutes(
 
   app.get('/api/admin/oraculo/notifications', adminAuth, async (_req, res) => {
     const rows = await prisma.oraculoNotification.findMany({
+      where: { provider: notificationProvider },
       orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
     });
     res.json(rows);
@@ -66,6 +68,7 @@ export function registerAdminOraculoRoutes(
       const windowError = requireWindow(startsAt, expiresAt);
       if (windowError) return res.status(400).json({ error: windowError });
       const mediaUrl = String(body.mediaUrl ?? body.media_url ?? '').trim();
+      const buttonText = String(body.buttonText ?? body.button_text ?? '').trim().replace(/\s+/g, ' ').slice(0, 48);
       const url = String(body.url || '').trim();
       if (mediaUrl && !isHttpsMedia(absolutizeHttps(mediaUrl))) {
         return res.status(400).json({ error: 'Mídia precisa ser HTTPS (png, jpg, gif, webp, mp4 ou webm).' });
@@ -84,6 +87,8 @@ export function registerAdminOraculoRoutes(
           title,
           body: text,
           url,
+          provider: notificationProvider,
+          buttonText,
           mediaUrl,
           popup: body.popup !== false,
           silent: Boolean(body.silent),
@@ -103,7 +108,7 @@ export function registerAdminOraculoRoutes(
   app.put('/api/admin/oraculo/notifications/:id', adminAuth, async (req, res) => {
     try {
       const body = (req.body || {}) as Record<string, unknown>;
-      const current = await prisma.oraculoNotification.findUnique({ where: { id: String(req.params.id) } });
+      const current = await prisma.oraculoNotification.findUnique({ where: { provider: notificationProvider, id: String(req.params.id) } });
       if (!current) return res.status(404).json({ error: 'Mensagem não encontrada.' });
       const title = String(body.title ?? current.title).trim().slice(0, 150);
       const text = String(body.body ?? current.body).trim().slice(0, 2000);
@@ -113,6 +118,7 @@ export function registerAdminOraculoRoutes(
       const windowError = requireWindow(startsAt, expiresAt);
       if (windowError) return res.status(400).json({ error: windowError });
       const mediaUrl = String(body.mediaUrl ?? body.media_url ?? current.mediaUrl).trim();
+      const buttonText = String(body.buttonText ?? body.button_text ?? current.buttonText).trim().replace(/\s+/g, ' ').slice(0, 48);
       const url = String(body.url ?? current.url).trim();
       if (mediaUrl && !isHttpsMedia(absolutizeHttps(mediaUrl))) {
         return res.status(400).json({ error: 'Mídia precisa ser HTTPS (png, jpg, gif, webp, mp4 ou webm).' });
@@ -130,12 +136,13 @@ export function registerAdminOraculoRoutes(
         slug = slugify(body.slug, current.slug);
       }
       const row = await prisma.oraculoNotification.update({
-        where: { id: current.id },
+        where: { id: current.id, provider: notificationProvider },
         data: {
           slug,
           title,
           body: text,
           url,
+          buttonText,
           mediaUrl,
           popup: body.popup == null ? current.popup : Boolean(body.popup),
           silent: body.silent == null ? current.silent : Boolean(body.silent),
@@ -154,7 +161,7 @@ export function registerAdminOraculoRoutes(
 
   app.delete('/api/admin/oraculo/notifications/:id', adminAuth, async (req, res) => {
     try {
-      await prisma.oraculoNotification.delete({ where: { id: String(req.params.id) } });
+      await prisma.oraculoNotification.delete({ where: { provider: notificationProvider, id: String(req.params.id) } });
       res.json({ success: true });
     } catch {
       res.status(404).json({ error: 'Mensagem não encontrada.' });

@@ -32,6 +32,13 @@ export function registerStudy(app: express.Application, prisma: PrismaClient, ad
       return res.sendStatus(204);
     } catch { return res.sendStatus(503); }
   });
+  app.get('/api/admin/oraculo/study/count', admin, async (_req,res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      const count = await prisma.oraculoStudy.count({where:{provider}});
+      res.json({count});
+    } catch { res.sendStatus(503); }
+  });
   app.get('/api/admin/oraculo/study', admin, async (_req,res) => {
     try {
       res.set('Cache-Control','no-store').attachment('sombra-'+provider+'.json').type('json');

@@ -59,9 +59,9 @@ function History({authHeaders,strategy,title}: Props & {strategy:string; title:s
     <section className="admin-form">
         <h2>{title}</h2>
         <p>{strategy === 'especialista'
-          ? 'Simulações do modo sombra e saídas confirmadas no MT5. Compare pelo grupo quando houver vínculo.'
+          ? 'Saídas confirmadas pelo MT5, preços de execução, custos e dados do rompimento disponíveis.'
           : 'Saídas confirmadas no MT5 e amostras da cesta, flutuante, proteção, recuperação e trailing global.'}</p>
-        <p>Dados deste servidor. O JSON distingue simulações, execuções e amostras de cesta. O tipo de conta acompanha as execuções. Uma operação pode gerar várias saídas.</p>
+        <p>Dados deste servidor. Sem simulações. O tipo de conta acompanha as execuções. Uma operação pode gerar várias saídas.</p>
         <p role="status">{count === null ? (error ? '' : 'Consultando histórico…') :
           count === 0 ? 'Nenhum registro recebido até agora.' :
           count === 1 ? '1 registro recebido.' : count.toLocaleString('pt-BR') + ' registros recebidos.'}</p>

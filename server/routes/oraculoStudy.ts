@@ -32,7 +32,7 @@ function operationalRow(v: Record<string,unknown>) {
     }
   } else return null;
   const keys = mode === 'execution' ?
-    ['opened','entryPrice','exitPrice','volume','net','reason','swap','fees','profit','atr','sl','tp','trail','spread','bid','ask','globalPeak','globalFloor','closeScore','strength','distance','priceR'] :
+    ['opened','entryPrice','exitPrice','volume','net','reason','swap','fees','profit','atr','sl','tp','trail','spread','bid','ask','globalPeak','globalFloor','closeScore','strength','distance','priceR','breakoutATR','relativeTicks','breakoutLevel','confirmationMinutes'] :
     ['floating','worst','best','buys','sells','buyLots','sellLots','peak','floor','portfolioPeak','portfolioFloor','atr14','closeScore','bid','ask','stuckSeconds','recovery'];
   for(const k of keys) {
     const n=v[k];
@@ -48,25 +48,14 @@ function operationalRow(v: Record<string,unknown>) {
 export function studyRow(value: unknown) {
   if (!value || typeof value !== 'object') return null;
   const v = value as Record<string,unknown>;
-  if (v.mode !== undefined) return operationalRow(v);
-  const { group, variant, symbol, side, opened, closed, r, exit } = value as Record<string, unknown>;
-  if (typeof group !== 'string' || !/^[a-f0-9]{32}$/.test(group) ||
-      typeof variant !== 'string' || !['referência','qualidade','stop largo','sem trailing'].includes(variant) ||
-      typeof symbol !== 'string' || !/^[A-Za-z0-9._#+-]{1,32}$/.test(symbol) ||
-      (side !== 'buy' && side !== 'sell') || (exit !== 'stop' && exit !== 'trailing' && exit !== 'take') ||
-      typeof opened !== 'number' || typeof closed !== 'number' || !Number.isSafeInteger(opened) ||
-      !Number.isSafeInteger(closed) || opened < 1 || closed < opened || closed > 4102444800 ||
-      typeof r !== 'number' || !Number.isFinite(r)) return null;
-  return { id: [provider,group,variant].join(':'), provider,
-    payload: { strategy: 'especialista', mode: 'shadow', group, variant, symbol, side, opened, closed, r, exit,
-    ...Object.fromEntries(['entryPrice','exitPrice','risk','atr','spread','sl','tp','trail'].flatMap(k =>
-      typeof v[k] === 'number' && Number.isFinite(v[k]) ? [[k,v[k]]] : [])) } };
+  return operationalRow(v);
 }
 
 function selection(strategy: unknown) {
-  if (strategy === undefined) return {provider,payload:{path:['mode'],equals:'shadow'}};
   if (strategy !== 'trend' && strategy !== 'especialista') return null;
-  return {provider,payload:{path:['strategy'],equals:strategy}};
+  const modes = strategy === 'trend' ? ['execution','basket'] : ['execution'];
+  return {provider,payload:{path:['strategy'],equals:strategy},
+    OR:modes.map(mode => ({payload:{path:['mode'],equals:mode}}))};
 }
 
 export function registerStudy(app: express.Application, prisma: PrismaClient, admin: express.RequestHandler) {
@@ -76,9 +65,12 @@ export function registerStudy(app: express.Application, prisma: PrismaClient, ad
       const rows: unknown = req.body?.rows;
       if (req.body?.provider !== provider || !Array.isArray(rows) || !rows.length || rows.length > 50)
         return res.sendStatus(400);
-      const data = rows.map(studyRow);
+      // A versão 0.5.114 reenvia a fila até receber 204. Descartar simulações sem gravar.
+      const data = rows.filter(row => !(row && typeof row === 'object' &&
+        !('mode' in row) && 'variant' in row && 'r' in row)).map(studyRow);
       if (data.some(row => !row)) return res.sendStatus(400);
       if (!await studyAccess(prisma, req.get('authorization') ?? '')) return res.sendStatus(403);
+      if (!data.length) return res.sendStatus(204);
       await prisma.oraculoStudy.createMany({data: data.map(row => row!), skipDuplicates:true});
       return res.sendStatus(204);
     } catch { return res.sendStatus(503); }
@@ -96,7 +88,7 @@ export function registerStudy(app: express.Application, prisma: PrismaClient, ad
     const filter=selection(req.query.strategy);
     if (!filter) return res.sendStatus(400);
     try {
-      res.set('Cache-Control','no-store').attachment(String(req.query.strategy ?? 'sombra')+'-'+provider+'.json').type('json');
+      res.set('Cache-Control','no-store').attachment(String(req.query.strategy)+'-'+provider+'.json').type('json');
       let cursor = '';
       res.write('[');
       while (!res.destroyed) {

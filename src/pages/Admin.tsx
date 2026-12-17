@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
-import { Pencil, Trash2, Users, KeyRound, UserPlus, Webhook, Copy, RefreshCw, Trash, Search, Mail, Key, GraduationCap, Layers, ListChecks, Images, Code2, LifeBuoy, Link2, FolderOpen, FolderPlus, Image as ImageIcon, Film, Music2, File as FileIcon, Bell, Megaphone } from 'lucide-react';
+import { Pencil, Trash2, Users, KeyRound, UserPlus, Webhook, Copy, RefreshCw, Trash, Search, Mail, Key, GraduationCap, Layers, ListChecks, Images, Code2, LifeBuoy, Link2, FolderOpen, FolderPlus, Image as ImageIcon, Film, Music2, File as FileIcon, Brain, Bell, Megaphone } from 'lucide-react';
+import { OraculoIntelligence } from './OraculoIntelligence';
 import { OraculoBellAdmin } from './OraculoBellAdmin';
 import { OraculoAdsAdmin } from './OraculoAdsAdmin';
 import { resolveProductForLicense, rootPurchaseEventId } from '@shared/licenseProductMatch';
@@ -172,6 +173,7 @@ type AdminTab =
   | 'support'
   | 'links'
   | 'media'
+  | 'oraculoIntelligence'
   | 'oraculoBell'
   | 'oraculoAds';
 
@@ -187,6 +189,7 @@ const ADMIN_TABS: AdminTab[] = [
   'support',
   'links',
   'media',
+  'oraculoIntelligence',
   'oraculoBell',
   'oraculoAds',
 ];
@@ -2753,6 +2756,10 @@ export const Admin: React.FC = () => {
       title: 'Segurança EA',
       subtitle: 'Ajuste chaves e proteção da camada operacional.',
     },
+    oraculoIntelligence: {
+      title: 'Inteligência Oráculo',
+      subtitle: 'Análise das simulações do Especialista neste servidor.',
+    },
     oraculoBell: {
       title: 'Sininho Oráculo',
       subtitle: 'Mensagens de marketing que aparecem no sininho do programa.',
@@ -3208,6 +3215,10 @@ export const Admin: React.FC = () => {
             <button type="button" className={`admin-sidebar-item ${activeTab === 'forexEA' ? 'active' : ''}`} onClick={() => setActiveTab('forexEA')}>
               <Key size={20} aria-hidden />
               <span>Segurança EA</span>
+            </button>
+            <button type="button" className={`admin-sidebar-item ${activeTab === 'oraculoIntelligence' ? 'active' : ''}`} onClick={() => setActiveTab('oraculoIntelligence')}>
+              <Brain size={20} aria-hidden />
+              <span>Inteligência Oráculo</span>
             </button>
             <button type="button" className={`admin-sidebar-item ${activeTab === 'oraculoBell' ? 'active' : ''}`} onClick={() => setActiveTab('oraculoBell')}>
               <Bell size={20} aria-hidden />
@@ -5827,6 +5838,7 @@ try {
         </div>
       )}
 
+      {activeTab === 'oraculoIntelligence' && <OraculoIntelligence authHeaders={authHeaders} />}
       {activeTab === 'oraculoBell' && (
         <OraculoBellAdmin
           authHeaders={authHeaders}

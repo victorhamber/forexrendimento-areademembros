@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { cleanupSql, period, scheduleCleanup } from '../lib/studyRetention.js';
 import type express from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { notificationProvider as provider } from '../lib/oraculoFeed.js';
@@ -25,7 +27,7 @@ function operationalRow(v: Record<string,unknown>) {
   } else if (mode === 'basket' && strategy === 'trend') {
     if (typeof v.state !== 'string' || !['vazio','equilibrado','preso','risco','quase_alvo'].includes(v.state)
         || !num(v.floating) || typeof v.currency !== 'string' || !/^[A-Za-z0-9]{1,10}$/.test(v.currency)) return null;
-    Object.assign(payload,{mode,state:v.state,currency:v.currency});
+    Object.assign(payload,{mode,important:v.important===true,state:v.state,currency:v.currency});
     for(const k of ['protected','armed','closing','portfolioArmed','portfolioClosing','bleeding']) {
       const b=v[k]; if(typeof b !== 'boolean') return null;
       payload[k]=b;
@@ -34,6 +36,8 @@ function operationalRow(v: Record<string,unknown>) {
   const keys = mode === 'execution' ?
     ['opened','entryPrice','exitPrice','volume','net','reason','swap','fees','profit','atr','sl','tp','trail','spread','bid','ask','globalPeak','globalFloor','closeScore','strength','distance','priceR','breakoutATR','relativeTicks','breakoutLevel','confirmationMinutes'] :
     ['floating','worst','best','buys','sells','buyLots','sellLots','peak','floor','portfolioPeak','portfolioFloor','atr14','closeScore','bid','ask','stuckSeconds','recovery'];
+  if (strategy === 'trend') keys.push('minAccountMarginPct');
+  if (mode === 'basket') keys.push('accountMarginPct');
   for(const k of keys) {
     const n=v[k];
     if(n != null && !num(n)) return null;
@@ -59,6 +63,22 @@ function selection(strategy: unknown) {
 }
 
 export function registerStudy(app: express.Application, prisma: PrismaClient, admin: express.RequestHandler) {
+  scheduleCleanup(prisma,provider);
+  app.post('/api/admin/oraculo/study/confirm', admin, async (req,res)=>{
+    const {strategy,token,remove}=req.body ?? {};
+    const filter=selection(strategy);
+    if (!filter || typeof token!=='string' || !/^[a-f0-9-]{36}$/.test(token)) return res.sendStatus(400);
+    try {
+      if (remove === true) {
+        const count=await prisma.$executeRaw(cleanupSql(provider,{strategy,token}));
+        return res.json({count});
+      }
+      const result=await prisma.oraculoStudy.updateMany({
+        where:{...filter,exportId:token},data:{exportedAt:new Date()}
+      });
+      res.json(result);
+    } catch { res.sendStatus(503); }
+  });
   app.post('/api/oraculo/v1/study', async (req,res) => {
     try {
       if (!checkRateLimit('study_'+req.ip, 120, 60000)) return res.sendStatus(429);
@@ -76,26 +96,41 @@ export function registerStudy(app: express.Application, prisma: PrismaClient, ad
     } catch { return res.sendStatus(503); }
   });
   app.get('/api/admin/oraculo/study/count', admin, async (req,res) => {
-    const filter=selection(req.query.strategy);
+    const base=selection(req.query.strategy);
+    const opts=period(req.query);
+    const filter=base && opts && {...base,...opts};
     if (!filter) return res.sendStatus(400);
     res.set('Cache-Control', 'no-store');
     try {
       const count = await prisma.oraculoStudy.count({where:filter});
-      res.json({count});
+      const last=await prisma.oraculoStudyCleanup.findUnique({where:{provider}});
+      const [size]=await prisma.$queryRaw<{bytes:bigint}[]>`
+        SELECT COALESCE(SUM(pg_column_size(payload)),0) AS bytes FROM "OraculoStudy"
+        WHERE provider=${provider} AND payload->>'strategy'=${String(req.query.strategy)}
+        AND payload->>'mode' IN ('execution','basket')`;
+      res.json({count,lastRun:last?.lastRun,bytes:Number(size?.bytes ?? 0)});
     } catch { res.sendStatus(503); }
   });
   app.get('/api/admin/oraculo/study', admin, async (req,res) => {
-    const filter=selection(req.query.strategy);
+    const base=selection(req.query.strategy);
+    const opts=period(req.query);
+    const filter=base && opts && {...base,...opts};
     if (!filter) return res.sendStatus(400);
     try {
       res.set('Cache-Control','no-store').attachment(String(req.query.strategy)+'-'+provider+'.json').type('json');
+      const token=randomUUID();
+      res.set('X-Study-Export',token);
+      const until=new Date();
       let cursor = '';
       res.write('[');
       while (!res.destroyed) {
-        const batch = await prisma.oraculoStudy.findMany({where:{...filter,id:{gt:cursor}},
+        const batch = await prisma.oraculoStudy.findMany({where:{...filter,AND:[{receivedAt:{lte:until}}],id:{gt:cursor}},
           orderBy:{id:'asc'}, take:500, select:{id:true,payload:true}});
         if (!batch.length) break;
-        const part = (cursor ? ',' : '') + batch.map(row => JSON.stringify(row.payload)).join(',');
+        await prisma.oraculoStudy.updateMany({
+          where:{provider,id:{in:batch.map(row=>row.id)}},data:{exportId:token}
+        });
+        const part = (cursor ? ',' : '') + batch.map(row => JSON.stringify(exportPayload(row.payload))).join(',');
         cursor = batch[batch.length-1]!.id;
         if (!res.write(part)) await new Promise<void>(resolve => {
           const done = () => { res.off('drain',done); res.off('close',done); resolve(); };
@@ -105,4 +140,14 @@ export function registerStudy(app: express.Application, prisma: PrismaClient, ad
       res.end(']');
     } catch { res.destroy(); }
   });
+}
+
+export function exportPayload(value:unknown) {
+  const p=value as Record<string,unknown>;
+  if (p.mode !== 'execution') return p;
+  const reasons:Record<string,string> = {
+    '0':'desktop','1':'mobile','2':'web','3':'expert','4':'stop_loss',
+    '5':'take_profit','6':'stop_out','7':'rollover','8':'vmargin','9':'split'
+  };
+  return {...p,exitReason:reasons[String(p.reason)] ?? 'other'};
 }

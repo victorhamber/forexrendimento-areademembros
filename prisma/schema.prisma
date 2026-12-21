@@ -403,7 +403,17 @@ model OraculoAd {
   @@index([enabled, expiresAt, sortOrder])
 }
 
+model OraculoStudyCleanup {
+  provider String @id
+  lastRun DateTime
+}
+
 model OraculoStudy {
+  receivedAt DateTime @default(now())
+  exportedAt DateTime?
+  exportId String?
+  @@index([provider, receivedAt])
+  @@index([provider, exportId])
   id String @id
   provider String
   payload Json

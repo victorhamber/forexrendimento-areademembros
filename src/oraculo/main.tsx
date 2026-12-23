@@ -8,8 +8,8 @@ declare global {
   interface Window {oraclePrompt?:Event & {prompt:()=>Promise<void>}}
 }
 
-function Install(){
-  const [installed,done]=useState(matchMedia('(display-mode: standalone)').matches||!!(navigator as Navigator&{standalone?:boolean}).standalone)
+function Install({enter}:{enter:()=>void}){
+  const [installed,done]=useState(false)
   const [ready,enable]=useState(!!window.oraclePrompt)
   const [help,guide]=useState(false)
   useEffect(()=>{
@@ -37,6 +37,7 @@ function Install(){
         {apple?<p><Share size={16}/> No Safari, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>. Mantenha a abertura como app ativada.</p>:
         (help||!ready)&&<p>Abra este endereço no Chrome ou Edge. No menu, escolha <b>Instalar aplicativo</b> ou <b>Adicionar à tela inicial</b> e confirme a instalação.</p>}
       </>}
+      <button className="quiet" onClick={enter}>Acessar painel pelo navegador</button>
       <p className="next"><Smartphone size={18}/> Depois, abra pelo ícone Oráculo e entre com seu acesso da área de membros.</p>
     </section>
   </main>
@@ -89,9 +90,14 @@ function App(){
         <label>Senha<input name="password" type="password" autoComplete="current-password" required/></label>
         <button className="primary" disabled={busy}>{busy?'Entrando…':'Entrar'}</button>
         {error&&<p role="alert">{error}</p>}
-        <a href="/" target="_blank" rel="noopener">Recuperar senha na área de membros</a>
+        <a href="https://forexrendimento.com/" target="_blank" rel="noopener">Recuperar senha na área de membros</a>
       </form>}
   </main>
 }
 const standalone=matchMedia('(display-mode: standalone)').matches||!!(navigator as Navigator&{standalone?:boolean}).standalone
-createRoot(document.getElementById('root')!).render(standalone?<App/>:<Install/>)
+function Launch(){
+  const [open,enter]=useState(standalone&&!new URLSearchParams(location.search).has('install'))
+  if(open)return <App/>
+  return <Install enter={()=>enter(true)}/>
+}
+createRoot(document.getElementById('root')!).render(<Launch/>)

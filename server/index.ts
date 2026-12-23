@@ -205,6 +205,20 @@ app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
 
+// Serve o app no mesmo serviço e banco, com origem de instalação independente.
+const oracleHost = 'app-oraculo.forexrendimento.com'
+const separateOracle = process.env.ORACULO_APP_HOST?.trim().toLowerCase() === oracleHost
+app.get('/instalar-oraculo', (_req,res)=>{
+  res.set('Cache-Control','no-store')
+  res.redirect(302,separateOracle?'https://'+oracleHost+'/oraculo/?install=1':'/oraculo/?install=1')
+})
+app.use((req,res,next)=>{
+  if(req.hostname!==oracleHost)return next()
+  if(req.path==='/')return res.redirect(302,'/oraculo/')
+  if(req.path==='/api/auth/login'||req.path==='/api/me/oraculo/live'||req.path.startsWith('/api/me/oraculo/live/')
+    ||req.path==='/oraculo'||req.path.startsWith('/oraculo/')||req.path.startsWith('/assets/'))return next()
+  res.sendStatus(404)
+})
 registerForexRoutes(app, prisma);
 registerOraculoPublicRoutes(app, prisma);
 registerOracleLive(app,undefined,prisma);
@@ -1824,6 +1838,10 @@ if (fs.existsSync(distPath)) {
     if (req.path.startsWith('/uploads/')) {
       res.status(404).type('text/plain; charset=utf-8').send('Arquivo não encontrado.');
       return;
+    }
+    if(req.hostname===oracleHost||req.path.startsWith('/oraculo/')){
+      res.sendStatus(404)
+      return
     }
     res.sendFile(path.join(distPath, 'index.html'));
   });

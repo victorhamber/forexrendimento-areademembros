@@ -41,9 +41,11 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
         headers:auth.current(),cache:'no-store',signal:controller.signal
       })
       if(!r.ok)throw Error(String(r.status))
+      if(!r.headers.get('content-type')?.includes('application/json'))throw Error('portal')
       const value:Live=await r.json()
       if(controller!==current.current)return
       if(typeof value?.linked!=='boolean')throw Error()
+      report('')
       if(value.linked)show('')
       const now=Date.now()
       const time=(ms:number)=>new Date(ms).toLocaleTimeString('pt-BR',{hour12:false})
@@ -56,11 +58,11 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
       set(value)
     }catch(e){
       if(controller!==current.current)return
-      set(null)
-      stamp('')
-      source('')
+      set(previous=>previous?.data?{...previous,age:null}:null)
       warn('')
-      report(e instanceof Error && e.message==='503'
+      report(e instanceof Error && e.message==='portal'
+        ? 'Este servidor ainda está entregando a área de membros no lugar dos dados do Oráculo. Avise o suporte.'
+        : e instanceof Error && e.message==='503'
         ? 'Vínculo indisponível no servidor. Avise o suporte sobre o erro 503.'
         : 'Não foi possível consultar o vínculo. Toque em Atualizar para tentar de novo.')
     }finally{
@@ -74,17 +76,19 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
   useEffect(()=>{
     const resume=()=>{if(!document.hidden)void refresh()}
     void refresh()
-    const timer=setInterval(resume,10000)
+    const timer=setInterval(resume,code||(live?.linked&&!live.data)?3000:10000)
+    window.addEventListener('online',resume)
     document.addEventListener('visibilitychange',resume)
     window.addEventListener('pageshow',resume)
     return ()=>{
       clearInterval(timer)
+      window.removeEventListener('online',resume)
       document.removeEventListener('visibilitychange',resume)
       window.removeEventListener('pageshow',resume)
       current.current?.abort()
       current.current=null
     }
-  },[])
+  },[code,live?.linked,!!live?.data])
   useEffect(()=>{
     if(!code)return
     const t=setTimeout(()=>{show('');warn('O código expirou. Gere outro para continuar.')},300000)
@@ -106,6 +110,7 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
       const r=await memberFetch(url+path,{method:path?'POST':'DELETE',headers:{...auth.current(),'Content-Type':'application/json'},body})
       if(r.status===429){warn('Limite de tentativas. Aguarde cinco minutos.');return}
       if(!r.ok)throw Error(String(r.status))
+      if(!path){set(null);record([]);report('Vínculo encerrado.')}
       show((await r.json()).code||'')
       await refresh('after')
     }catch{warn('Pedido sem confirmação. Atualize e confira o vínculo.')}finally{lock(false)}
@@ -142,7 +147,10 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
         <button className="primary" disabled={busy} onClick={()=>action('/pair')}><Bell size={18}/>{busy?'Aguarde…':code?'Gerar novo código':'Permitir notificações e gerar código'}</button>
         <p className="hint">Fechamentos, oportunidades do indicador e marketing. Resultados podem aparecer na tela bloqueada.</p>
         {refreshButton}
-      </div>:!d?<div className="surface"><h2>Vínculo confirmado</h2><p>Aguardando dados do computador…</p>{refreshButton}</div>:<>
+      </div>:!d?<div className="surface"><h2>Computador vinculado</h2>
+        <p>{live.age==null?'O servidor ainda não recebeu uma leitura nesta sessão.':'Computador sem atualização desde '+received+'.'}</p>
+        <p>Confira se o MT5 está conectado e se o Oráculo mostra “Sincronizado” em Inteligência → Celular. A reconexão é automática.</p>
+        <p className="times">Última consulta às {last}</p>{refreshButton}</div>:<>
       <div className="row status">
         <span className={fresh&&d.running&&!d.paused?'good':'wait'}><i/>{fresh?status:'Dados desatualizados'}</span>{refreshButton}
       </div>
@@ -188,6 +196,7 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
       {live.pending?<p role="status">Pausa solicitada. Aguarde a confirmação do computador.</p>:d.paused?<p>Para retomar, use o computador.</p>:
         <button className="pause" disabled={busy||!fresh} onClick={()=>{if(confirm('Pausar novas entradas automáticas e solicitar a retirada das pendentes geridas? As saídas continuam e a retomada é pelo computador.'))void action('/pause')}}><Pause size={17}/>Pausar novas entradas</button>}
     </>}
+    {live&&problem&&<p role="alert">{problem}</p>}
     {live?.failed&&<p role="alert">Falha na entrega dos alertas. Confira as permissões e refaça o vínculo.</p>}
     {error&&<p role="status">{error}</p>}
     {(live?.linked||code)&&<button className="quiet disconnect" disabled={busy||live?.pending} onClick={()=>{if(confirm('Encerrar este vínculo? A automação no computador continua como está.'))void action('')}}><Unlink size={15}/>{code?'Cancelar vínculo':'Desvincular computador'}</button>}

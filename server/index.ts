@@ -12,6 +12,7 @@ import { signUserToken, signAdminJwt } from './auth/jwt.js';
 import { resolveUserId } from './auth/resolveUser.js';
 import { registerForexRoutes } from './forex/forexRoutes.js';
 import { processLicenseWebhook } from './forex/webhookLicenseProcessor.js';
+import { registerOracleLive } from './routes/oracleLive.js';
 import { registerMemberApiRoutes } from './routes/memberApi.js';
 import { registerEadAndTrialRoutes } from './routes/eadAndTrial.js';
 import { registerTashWebhookRoutes } from './routes/tashWebhook.js';
@@ -206,6 +207,7 @@ app.use(express.json({ limit: '2mb' }));
 
 registerForexRoutes(app, prisma);
 registerOraculoPublicRoutes(app, prisma);
+registerOracleLive(app);
 registerMemberApiRoutes(app, prisma);
 registerTashWebhookRoutes(app, prisma);
 registerEadAndTrialRoutes(app, prisma);

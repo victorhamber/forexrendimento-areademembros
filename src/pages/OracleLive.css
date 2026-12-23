@@ -1,39 +1,37 @@
-.oracle-live {
-  box-sizing:border-box;
-  width:calc(100% - 32px);
-  max-width:1068px;
-  margin:16px auto 12px;
-  padding:clamp(16px,3vw,26px);
-  border:1px solid #39462f;
-  border-radius:16px;
-  background:linear-gradient(115deg,#192215,#151515 65%);
-  color:#fff;
-  display:grid;
-  gap:12px;
-  font-size:14px;
-  overflow-wrap:anywhere;
-}
-.oracle-live h2 {font-size:21px;line-height:1.3;color:white}
-.oracle-live p {color:#d3d8d1;line-height:1.55;max-width:76ch}
-.oracle-live .oracle-actions {display:flex;flex-wrap:wrap;gap:10px}
-.oracle-live button {
-  background:#252825;
-  color:white;
-  font:inherit;
-  font-weight:600;
-  border:1px solid #545b51;
-  border-radius:10px;
-  min-height:46px;
-  padding:10px 18px;
-}
-.oracle-live button.primary {color:#102108;background:#afe65d;border-color:#afe65d}
-.oracle-live button:hover {filter:brightness(1.14)}
-.oracle-live button:focus-visible {outline:3px solid white;outline-offset:3px}
-.oracle-live button:disabled {opacity:.65;cursor:default}
-.oracle-live code {display:block;user-select:all;background:#101410;padding:12px;border-radius:8px;color:#d2ffa2;margin:8px 0}
-.oracle-live [role=alert] {color:#ffd398}
-@media(max-width:600px){
-  .oracle-live button {width:100%}
-  .oracle-live .oracle-actions {flex-direction:column}
-  .oracle-live h2 {font-size:19px}
-}
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#07101d;color:#f2f7ff;--line:#233449;--muted:#a2b6ce;--cyan:#67dcff}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top right,#102944,transparent 60%) fixed;font-variant-numeric:tabular-nums}
+main{width:min(100%,600px);margin:auto;padding:max(16px,env(safe-area-inset-top)) 18px max(36px,env(safe-area-inset-bottom))}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,6vw,31px);letter-spacing:-.04em;line-height:1.2}h2{font-size:17px}p{color:var(--muted);font-size:14px}p b{color:#e4f2ff}
+button,input{font:inherit;min-height:46px;border:1px solid var(--line);border-radius:13px;padding:11px 15px;background:#13243a;color:#edf6ff}
+button{display:inline-flex;gap:7px;align-items:center;justify-content:center;cursor:pointer;font-weight:650;font-size:14px;transition:background .16s}
+button:active{transform:translateY(1px)}button:disabled{opacity:.54;cursor:default}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--cyan)}
+svg{flex-shrink:0}a{color:var(--cyan)}.primary{background:linear-gradient(110deg,#63e0ff,#63adff);color:#041423;border:0;font-weight:750}
+.quiet{color:#bbd3eb;background:transparent;border:0;padding:8px 4px;font-size:13px}
+.row,.times{display:flex;align-items:center;gap:10px}.row>:last-child{margin-left:auto}
+header{padding-bottom:18px}header strong{letter-spacing:.16em;font-size:16px}header img{border-radius:50%}
+.oracle-live,.surface,.login label,.pin{display:grid;gap:15px;grid-template-columns:minmax(0,1fr)}
+.surface,.install{padding:20px;background:#0f1c2e;border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 10px 28px #0002}
+.install{background:#10273b;padding:10px 14px;margin-bottom:15px;font-size:13px;border-radius:16px}
+.install button{padding:10px 13px;min-height:42px}.install p{margin:8px 0;font-size:13px}
+.art{background:linear-gradient(0deg,#0f1c2e,transparent 35%),url('/oraculo/oraculo.png') center 35%/cover;aspect-ratio:2/1;margin:-20px -20px 0}
+.login input{background:#071321;font-size:16px;min-width:0}.login label{gap:6px}.login a{font-size:13px;text-align:center}
+small{letter-spacing:.09em;font-size:11px;color:var(--cyan);font-weight:700}
+.pin{text-align:center;background:#081625;border:1px solid #2a5470;border-radius:16px;gap:4px;padding:14px}
+.pin code{font:700 clamp(27px,8vw,42px) monospace;letter-spacing:.15em;user-select:all}.hint,.times,.caption,.detail .row>span:last-child{font-size:12px;color:var(--muted);font-weight:450;letter-spacing:0}
+.times{flex-wrap:wrap;justify-content:space-between;gap:3px}.status{font-size:13px;font-weight:600;margin:-4px 0 -10px}
+.status i{display:inline-block;background:currentColor;width:8px;height:8px;box-shadow:0 0 12px currentColor;border-radius:50%;margin-right:8px}
+.good{color:#54e7af}.negative{color:#ff8597}.wait{color:#ffcd7e}
+.hero{background:linear-gradient(125deg,#153654,#0c1b30 80%);gap:6px;border-color:#2b526e}
+.hero h1{font-size:clamp(32px,9vw,46px);overflow-wrap:anywhere}.hero .quiet{min-height:36px}.hero .caption{margin-bottom:10px}
+.chart{height:86px;display:grid;align-items:center;color:var(--muted);font-size:12px;background:repeating-linear-gradient(#82c7ff12 0 1px,transparent 1px 27px)}
+.chart svg{width:100%;height:100%}
+.stats,.tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stats{padding-top:14px;border-top:1px solid #ffffff1f;font-size:13px;color:#adbed1}
+.stats b{display:block;font-size:clamp(17px,4.6vw,21px);overflow-wrap:anywhere;color:#f3f7ff}.stats b.good{color:#54e7af}.stats b.negative{color:#ff8597}
+.tabs{gap:5px;border:1px solid var(--line);border-radius:16px;padding:4px;background:#0b1626}
+.tabs button{border:none;background:transparent;color:var(--muted);padding:10px 4px}.tabs [aria-pressed=true]{background:#193956;color:#91e6ff}
+.trade{border-top:1px solid var(--line);padding-top:14px;font-size:15px;overflow-wrap:anywhere}.trade p{font-size:12px}.trade strong{text-align:right}
+.buy,.sell{border-radius:12px;padding:8px;display:grid;place-items:center;color:#5ce0b5;background:#123b38}.sell{color:#ff8495;background:#412636}
+.pause{background:#352b20;color:#ffd08a;border-color:#71502b}.disconnect{justify-self:center}
+[role=status],[role=alert]{border-radius:12px;padding:13px;background:#143449;color:#bbecff;overflow-wrap:anywhere}[role=alert]{background:#402531;color:#ffb4bd}
+@media(max-width:360px){main{padding-inline:12px}.row{gap:6px}.surface{padding:15px}.tabs button{font-size:12px}.install{padding:8px}.install .row>svg{display:none}}

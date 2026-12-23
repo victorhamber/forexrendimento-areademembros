@@ -1,0 +1,24 @@
+{
+  "id": "/oraculo/",
+  "name": "Oráculo",
+  "short_name": "Oráculo",
+  "description": "Acompanhe o Oráculo do seu computador.",
+  "start_url": "/oraculo/",
+  "scope": "/oraculo/",
+  "display": "standalone",
+  "theme_color": "#07101d",
+  "background_color": "#07101d",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/oraculo/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "/oraculo/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ]
+}

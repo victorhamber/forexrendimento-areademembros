@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Home as HomeIcon, User as UserIcon, ShieldCheck, Trophy, GraduationCap, Download, LifeBuoy, LineChart, type LucideIcon } from 'lucide-react'
 import { Home } from './pages/Home'
-import { OracleLive } from './pages/OracleLive'
+import { OracleDownload } from './oraculo/OracleDownload'
 import { ValidationPanel } from './pages/ValidationPanel'
 import { Ranking } from './pages/Ranking'
 import { Management } from './pages/Management'
@@ -520,7 +520,7 @@ function App() {
               )}
               {mountedTabs.has('validation') && userId && (
                 <div className="member-tab-panel" hidden={activeTab !== 'validation'}>
-                  {activeTab === 'validation' && <OracleLive key={userId} authHeaders={authHeaders} />}
+                  {activeTab === 'validation' && <OracleDownload />}
                   <ValidationPanel userId={userId} lang={lang} userEmail={userEmail} authHeaders={authHeaders} />
                 </div>
               )}

@@ -1,3 +1,4 @@
+import {Eye,EyeOff,RefreshCw,ArrowUpRight,ArrowDownRight,Unlink,Layers,Target,Bell,Copy,Pause} from 'lucide-react'
 import './OracleLive.css'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { memberFetch } from '../lib/memberSession'
@@ -109,30 +110,86 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
       await refresh('after')
     }catch{warn('Pedido sem confirmação. Atualize e confira o vínculo.')}finally{lock(false)}
   }
+  const [hidden,hide]=useState(false)
+  const [tab,select]=useState<'positions'|'goals'>('positions')
+  const [points,record]=useState<number[]>([])
+  useEffect(()=>{
+    if(!live)return
+    if(!live.linked){record([]);return}
+    if(live.data&&live.age!=null&&live.age<=30000){
+      const equity=live.data.equity
+      record(prev=>[...prev.slice(-59),equity])
+    }
+  },[live])
+  const money=(v:number)=>hidden?'••••':v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})
+  const signed=(v:number)=>hidden?'••••':(v>0?'+':'')+money(v)
+  const low=Math.min(...points), high=Math.max(...points)
+  const path=points.map((v,i)=>[i*300/Math.max(1,points.length-1),high===low?35:65-(v-low)*60/(high-low)].join(',')).join(' ')
+  const floating=d?.positions.reduce((s,p)=>s+p.profit,0)??0
+  const refreshButton=<button className="quiet" disabled={checking||busy} onClick={()=>void refresh('manual')}><RefreshCw size={16}/>{checking?'Atualizando…':'Atualizar'}</button>
   return <section ref={panel} className="oracle-live" aria-label="Oráculo ao vivo">
-    <h2>Oráculo ao vivo</h2>
-    {!live?<p>{problem}</p>:!live.linked?<p>Alertas de fechamento, oportunidades do indicador e marketing. Resultados podem aparecer na tela bloqueada.</p>:!d?<p>Aguardando o computador…</p>:<>
-      <strong>{fresh?status:'Dados desatualizados'} · {d.currency}</strong>
-      <p>Saldo {d.balance.toFixed(2)} · Patrimônio {d.equity.toFixed(2)}</p>
-      <p>Ganho {d.gain}% · Perda {d.loss}% · {d.goals.join(', ')||'Nenhuma meta informada como atingida'}</p>
-      <p>{d.total} posições · {d.orders} pendentes</p>
-      {d.positions.map((p,i)=><div key={i} style={{paddingBlock:8,borderTop:'1px solid #77889955'}}>{p.symbol} · {p.side} · {p.lots} lote · {p.profit.toFixed(2)}</div>)}
-      {d.total>100&&<p>Exibindo as primeiras 100 posições.</p>}
-      <p>{live.pending?'Pausa solicitada. Aguarde a confirmação no computador.':'A pausa bloqueia novas entradas automáticas e solicita cancelar pendentes geridas. Confira as pendentes no MT5. Retome pelo computador.'}</p>
+    {!live?<div className="surface"><p>{problem}</p>{refreshButton}</div>:!live.linked?
+      <div className="surface pairing">
+        <div className="art"></div>
+        <small>PRIMEIRO ACESSO</small>
+        <h1>Vincule seu computador</h1>
+        <p>No Oráculo do computador, abra <b>Inteligência → Celular</b> e digite os seis números.</p>
+        {code&&<div className="pin"><code>{code}</code><small>Uso único · válido por 5 minutos</small>
+        <button className="quiet" onClick={async()=>{
+          try{await navigator.clipboard.writeText(code);warn('Código copiado.')}
+          catch{warn('Selecione o código e copie manualmente.')}
+        }}><Copy size={16}/>Copiar código</button></div>}
+        <button className="primary" disabled={busy} onClick={()=>action('/pair')}><Bell size={18}/>{busy?'Aguarde…':code?'Gerar novo código':'Permitir notificações e gerar código'}</button>
+        <p className="hint">Fechamentos, oportunidades do indicador e marketing. Resultados podem aparecer na tela bloqueada.</p>
+        {refreshButton}
+      </div>:!d?<div className="surface"><h2>Vínculo confirmado</h2><p>Aguardando dados do computador…</p>{refreshButton}</div>:<>
+      <div className="row status">
+        <span className={fresh&&d.running&&!d.paused?'good':'wait'}><i/>{fresh?status:'Dados desatualizados'}</span>{refreshButton}
+      </div>
+      <section className="surface hero">
+        <div className="row"><small>PATRIMÔNIO · {d.currency}</small>
+          <button className="quiet" aria-label={hidden?'Mostrar valores':'Ocultar valores'} onClick={()=>hide(!hidden)}>{hidden?<EyeOff size={20}/>:<Eye size={20}/>}</button>
+        </div>
+        <h1>{money(d.equity)}</h1>
+        <div className="chart">
+          {points.length>1&&!hidden?<svg viewBox="0 0 300 74" role="img" aria-label="Patrimônio nas últimas leituras desta sessão" preserveAspectRatio="none">
+            <defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#4bd8ff" stopOpacity=".32"/><stop offset="1" stopColor="#4bd8ff" stopOpacity="0"/></linearGradient></defs>
+            <polygon points={'0,74 '+path+' 300,74'} fill="url(#fill)"/>
+            <polyline points={path} fill="none" stroke="#65e2ff" strokeWidth="2.5" vectorEffect="non-scaling-stroke"/>
+          </svg>:<span>{hidden?'Valores ocultos':'Aguardando a próxima leitura do patrimônio'}</span>}
+        </div>
+        <small className="caption">Nesta sessão · {points.length} de até 60 leituras</small>
+        <div className="stats">
+          <div>Saldo<b>{money(d.balance)}</b></div>
+          <div>Flutuante{d.total>100?' (100 posições)':''}<b className={hidden?'':floating<0?'negative':'good'}>{signed(floating)}</b></div>
+        </div>
+      </section>
+      <div className="times">{received&&<span>Dados às {received}</span>}{last&&<span>Consulta às {last}</span>}</div>
+      <div className="tabs">
+        <button aria-pressed={tab==='positions'} onClick={()=>select('positions')}><Layers size={16}/>Posições · {d.total}</button>
+        <button aria-pressed={tab==='goals'} onClick={()=>select('goals')}><Target size={16}/>Metas</button>
+      </div>
+      <section className="surface detail">
+       {tab==='positions'?<>
+        <div className="row"><h2>Em negociação</h2><span>{d.orders} pendente{d.orders===1?'':'s'}</span></div>
+        {!d.total&&<p>Nenhuma posição aberta.</p>}
+        {d.positions.map((p,i)=><div className="row trade" key={i}>
+          <span className={p.side==='BUY'?'buy':'sell'}>{p.side==='BUY'?<ArrowUpRight/>:<ArrowDownRight/>}</span>
+          <div><b>{p.symbol}</b><p>{p.side==='BUY'?'Compra':'Venda'} · {hidden?'••':p.lots} lote</p></div>
+          <strong className={hidden?'':p.profit<0?'negative':'good'}>{signed(p.profit)}</strong>
+        </div>)}
+        {d.total>100&&<p>Exibindo as primeiras 100 posições.</p>}
+       </>:<>
+         <h2>Limites do dia</h2>
+         <div className="stats"><div>Ganho<b>{d.gain}%</b></div><div>Perda<b>{d.loss}%</b></div></div>
+         <p>{d.goals.join(', ')||'Nenhuma meta informada como atingida.'}</p>
+       </>}
+      </section>
+      {live.pending?<p role="status">Pausa solicitada. Aguarde a confirmação do computador.</p>:d.paused?<p>Para retomar, use o computador.</p>:
+        <button className="pause" disabled={busy||!fresh} onClick={()=>{if(confirm('Pausar novas entradas automáticas e solicitar a retirada das pendentes geridas? As saídas continuam e a retomada é pelo computador.'))void action('/pause')}}><Pause size={17}/>Pausar novas entradas</button>}
     </>}
-    {code&&<p>Digite no Oráculo em Inteligência → Celular. Válido por 5 minutos.<br/><code style={{fontSize:26,letterSpacing:5}}>{code}</code></p>}
-    <div className="oracle-actions">
-      {!live?.linked&&<button type="button" className="primary" disabled={!live||busy} onClick={()=>action('/pair')}>{code?'Gerar novo código':'Permitir notificações e gerar código'}</button>}
-      {code&&<button type="button" onClick={async()=>{
-        try{await navigator.clipboard.writeText(code);warn('Código copiado.')}
-        catch{warn('Selecione o código acima e copie manualmente.')}
-      }}>Copiar código</button>}
-      {d&&fresh&&!live?.pending&&!d.paused&&<button onClick={()=>action('/pause')}>Pausar entradas</button>}
-      {(live?.linked||code)&&<button disabled={live?.pending} onClick={()=>action('')}>Desvincular</button>}
-      <button type="button" disabled={checking||busy} onClick={()=>void refresh('manual')}>{checking?'Atualizando…':'Atualizar'}</button>
-    </div>
-    {last&&<small>Última consulta às {last}{received&&<> · Dados recebidos às {received}</>}</small>}
     {live?.failed&&<p role="alert">Falha na entrega dos alertas. Confira as permissões e refaça o vínculo.</p>}
     {error&&<p role="status">{error}</p>}
+    {(live?.linked||code)&&<button className="quiet disconnect" disabled={busy||live?.pending} onClick={()=>{if(confirm('Encerrar este vínculo? A automação no computador continua como está.'))void action('')}}><Unlink size={15}/>{code?'Cancelar vínculo':'Desvincular computador'}</button>}
   </section>
 }

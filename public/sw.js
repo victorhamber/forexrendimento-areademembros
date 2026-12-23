@@ -15,7 +15,7 @@ self.addEventListener('push', event => {
   const message = event.data.json()
   event.waitUntil(self.registration.showNotification(message.title, {
     body: message.body,
-    icon: '/icons/app-icon-192.png',
+    icon: '/oraculo/icon-192.png',
     tag: 'oraculo-' + message.id,
     data: { oracle: true }
   }))
@@ -23,5 +23,5 @@ self.addEventListener('push', event => {
 self.addEventListener('notificationclick', event => {
   if (!event.notification.data?.oracle) return
   event.notification.close()
-  event.waitUntil(self.clients.openWindow('/#member-tab:validation'))
+  event.waitUntil(self.clients.openWindow('/oraculo/'))
 })

@@ -1735,6 +1735,7 @@ if (fs.existsSync(distPath)) {
 
     // Rotas reservadas da aplicação (não devem ser sequestradas por short links)
     if (
+      slug === 'oraculo' || slug.startsWith('oraculo/') ||
       slug === 'admin' ||
       slug === 'vitrine' ||
       slug === 'catalogo' ||

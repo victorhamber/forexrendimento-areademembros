@@ -1,0 +1,48 @@
+import * as webpush from 'web-push'
+
+// As chaves e inscrições acompanham a vida da sessão em memória.
+const vapid=webpush.generateVAPIDKeys()
+export const publicKey=vapid.publicKey
+type Subscription=import('web-push').PushSubscription
+export type Channel={sub?:Subscription,seen:Set<string>,error?:boolean}
+const destinations=new Set(['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com'])
+
+export function subscribe(body:unknown):Subscription|null {
+  try{
+    const {endpoint,keys} = body as Subscription
+    if(typeof endpoint!=='string'||endpoint.length>2048)return null
+    const u=new URL(endpoint)
+    if(u.protocol!=='https:'||u.port||u.username||u.password||u.hash||
+      !(destinations.has(u.hostname)||u.hostname.endsWith('.push.apple.com')||u.hostname.endsWith('.notify.windows.com')))return null
+    if(!/^[\w-]{87}$/.test(keys.p256dh)||!/^[\w-]{22}$/.test(keys.auth))return null
+    return {endpoint:u.href,keys:{p256dh:keys.p256dh,auth:keys.auth}}
+  }catch{return null}
+}
+
+export function dispatch(channel:Channel,rows:unknown,deliver=webpush.sendNotification){
+  const sub=channel.sub
+  if(!sub||!Array.isArray(rows))return
+  for(const row of rows.slice(0,10)){
+    if(!row||typeof row.id!=='string'||!/^[a-f0-9]{32}$/.test(row.id)||channel.seen.has(row.id))continue
+    const text=(v:unknown,n:number)=>typeof v==='string'&&v.length<=n&&!/[\x00-\x1f]/.test(v)
+    const notice=row.kind==='marketing'||row.kind==='indicator'
+    if(notice?(!text(row.title,96)||!text(row.body,250)):
+      ![row.symbol,row.label,row.money].every(v=>text(v,80)))continue
+    channel.seen.add(row.id)
+    if(channel.seen.size>200)channel.seen.delete(channel.seen.values().next().value!)
+    const title=notice?(row.kind==='marketing'?'Oráculo · Marketing':'Oráculo · Oportunidade'):'Oráculo · Fechamento confirmado'
+    const body=notice?[row.title,row.body].filter(Boolean).join(' · '):
+      row.symbol+' · '+row.label+' · '+row.money+(row.incomplete?' (custos incompletos)':'')
+    void Promise.resolve().then(()=>{
+      if(channel.sub!==sub)return
+      return deliver(sub,JSON.stringify({id:row.id,title,body}),{
+        TTL:90,timeout:8000,urgency:'high',
+        vapidDetails:{subject:'https://forexrendimento.com',...vapid}
+      })
+    }).then(()=>{if(channel.sub===sub)channel.error=false}).catch(err=>{
+      if(channel.sub!==sub)return
+      channel.error=true
+      if([404,410].includes(err?.statusCode))delete channel.sub
+    })
+  }
+}

@@ -199,6 +199,10 @@ function App() {
   }
 
   const handleLogout = useCallback(() => {
+    if ('serviceWorker' in navigator && 'PushManager' in window) {
+      void navigator.serviceWorker.getRegistration().then(r=>r?.pushManager.getSubscription())
+        .then(sub=>sub?.unsubscribe()).catch(()=>{})
+    }
     setUserId(null)
     setUserEmail(null)
     setUserName(null)

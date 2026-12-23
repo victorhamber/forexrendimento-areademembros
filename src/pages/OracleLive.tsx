@@ -21,28 +21,68 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
   },[])
   const auth=useRef(authHeaders)
   auth.current=authHeaders
-  const revision=useRef(0)
-  async function refresh(){
-    const id=++revision.current
+  const current=useRef<AbortController|null>(null)
+  const [checking,check]=useState(false)
+  const [last,stamp]=useState('')
+  const [received,source]=useState('')
+  async function refresh(mode:'auto'|'manual'|'after'='auto'){
+    if(mode==='auto'&&current.current)return
+    const controller=new AbortController()
+    current.current?.abort()
+    current.current=controller
+    if(mode==='manual'){
+      check(true)
+      warn('')
+    }
+    const timeout=setTimeout(()=>controller.abort(),8000)
     try{
-      const r=await memberFetch(url,{headers:auth.current(),cache:'no-store'})
+      const r=await memberFetch(url+'?t='+Date.now(),{
+        headers:auth.current(),cache:'no-store',signal:controller.signal
+      })
       if(!r.ok)throw Error(String(r.status))
       const value:Live=await r.json()
-      if(id!==revision.current)return
+      if(controller!==current.current)return
+      if(typeof value?.linked!=='boolean')throw Error()
       if(value.linked)show('')
+      const now=Date.now()
+      const time=(ms:number)=>new Date(ms).toLocaleTimeString('pt-BR',{hour12:false})
+      stamp(time(now))
+      source(value.age==null?'':time(now-value.age))
+      if(mode!=='manual')warn(previous=>previous.startsWith('Consulta concluída')||previous.startsWith('Vínculo confirmado')?'':previous)
+      if(mode==='manual')warn(value.linked
+        ? value.data?'Consulta concluída.':'Vínculo confirmado. Aguardando dados do computador.'
+        :'Consulta concluída. Nenhum computador vinculado.')
       set(value)
     }catch(e){
-      if(id!==revision.current)return
+      if(controller!==current.current)return
       set(null)
+      stamp('')
+      source('')
+      warn('')
       report(e instanceof Error && e.message==='503'
         ? 'Vínculo indisponível no servidor. Avise o suporte sobre o erro 503.'
         : 'Não foi possível consultar o vínculo. Toque em Atualizar para tentar de novo.')
+    }finally{
+      clearTimeout(timeout)
+      if(controller===current.current){
+        current.current=null
+        check(false)
+      }
     }
   }
   useEffect(()=>{
+    const resume=()=>{if(!document.hidden)void refresh()}
     void refresh()
-    const timer=setInterval(refresh,10000)
-    return ()=>{clearInterval(timer);revision.current++}
+    const timer=setInterval(resume,10000)
+    document.addEventListener('visibilitychange',resume)
+    window.addEventListener('pageshow',resume)
+    return ()=>{
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange',resume)
+      window.removeEventListener('pageshow',resume)
+      current.current?.abort()
+      current.current=null
+    }
   },[])
   useEffect(()=>{
     if(!code)return
@@ -66,7 +106,7 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
       if(r.status===429){warn('Limite de tentativas. Aguarde cinco minutos.');return}
       if(!r.ok)throw Error(String(r.status))
       show((await r.json()).code||'')
-      await refresh()
+      await refresh('after')
     }catch{warn('Pedido sem confirmação. Atualize e confira o vínculo.')}finally{lock(false)}
   }
   return <section ref={panel} className="oracle-live" aria-label="Oráculo ao vivo">
@@ -89,9 +129,10 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
       }}>Copiar código</button>}
       {d&&fresh&&!live?.pending&&!d.paused&&<button onClick={()=>action('/pause')}>Pausar entradas</button>}
       {(live?.linked||code)&&<button disabled={live?.pending} onClick={()=>action('')}>Desvincular</button>}
-      <button onClick={refresh}>Atualizar</button>
+      <button type="button" disabled={checking||busy} onClick={()=>void refresh('manual')}>{checking?'Atualizando…':'Atualizar'}</button>
     </div>
+    {last&&<small>Última consulta às {last}{received&&<> · Dados recebidos às {received}</>}</small>}
     {live?.failed&&<p role="alert">Falha na entrega dos alertas. Confira as permissões e refaça o vínculo.</p>}
-    {error&&<p role="alert">{error}</p>}
+    {error&&<p role="status">{error}</p>}
   </section>
 }

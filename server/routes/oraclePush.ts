@@ -1,10 +1,10 @@
 import * as webpush from 'web-push'
 
-// As chaves e inscrições acompanham a vida da sessão em memória.
-const vapid=webpush.generateVAPIDKeys()
+// Cada vínculo restaurado conserva sua chave de assinatura.
+export const vapid=webpush.generateVAPIDKeys()
 export const publicKey=vapid.publicKey
 type Subscription=import('web-push').PushSubscription
-export type Channel={sub?:Subscription,seen:Set<string>,error?:boolean}
+export type Channel={signing?:typeof vapid,sub?:Subscription,seen:Set<string>,error?:boolean}
 const destinations=new Set(['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com'])
 
 export function subscribe(body:unknown):Subscription|null {
@@ -37,7 +37,7 @@ export function dispatch(channel:Channel,rows:unknown,deliver=webpush.sendNotifi
       if(channel.sub!==sub)return
       return deliver(sub,JSON.stringify({id:row.id,title,body}),{
         TTL:90,timeout:8000,urgency:'high',
-        vapidDetails:{subject:'https://forexrendimento.com',...vapid}
+        vapidDetails:{subject:'https://forexrendimento.com',...(channel.signing??vapid)}
       })
     }).then(()=>{if(channel.sub===sub)channel.error=false}).catch(err=>{
       if(channel.sub!==sub)return

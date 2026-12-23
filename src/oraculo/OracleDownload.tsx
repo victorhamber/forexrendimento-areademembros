@@ -7,6 +7,6 @@ export function OracleDownload(){
     <div><h2>Oráculo para celular</h2>
       <p>Vincule seu computador e acompanhe as operações pelo app.</p>
     </div>
-    <a href="/oraculo/" target="_blank" rel="noopener">Abrir e instalar <ArrowUpRight size={18}/></a>
+    <a href="/oraculo/" target="_blank" rel="noopener">Baixar Oráculo <ArrowUpRight size={18}/></a>
   </section>
 }

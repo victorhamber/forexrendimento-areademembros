@@ -9,7 +9,16 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model OraclePairing {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  digest String @unique
+  binding String @db.Text
+  expires DateTime
+}
+
 model User {
+  oraclePairing OraclePairing?
   id        String     @id @default(uuid())
   email     String     @unique
   password  String?

@@ -18,19 +18,28 @@ function Install(){
     window.addEventListener('appinstalled',installed)
     return ()=>{window.removeEventListener('oracle-install-ready',available); window.removeEventListener('appinstalled',installed)}
   },[])
-  if(installed)return null
   const apple=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
-  return <aside className="install">
-    <div className="row"><Smartphone size={20}/><b>Oráculo no seu celular</b>
-      <button className="primary" onClick={async()=>{
-        if(!window.oraclePrompt){guide(!help);return}
-        const offer=window.oraclePrompt
-        delete window.oraclePrompt
-        enable(false)
-        try{await offer.prompt()}catch{guide(true)}
-      }}><Download size={16}/>Instalar</button></div>
-    {!ready&&(apple||help)&&<p>{apple?<><Share size={15}/> No Safari, toque em Compartilhar e em “Adicionar à Tela de Início”. Abra pelo ícone Oráculo.</>:'Abra esta página no Chrome ou Edge e escolha “Instalar aplicativo” ou “Adicionar à tela inicial” no menu do navegador.'}</p>}
-  </aside>
+  async function install(){
+    const offer=window.oraclePrompt
+    if(!offer){guide(true);return}
+    delete window.oraclePrompt
+    enable(false)
+    try{await offer.prompt()}catch{guide(true)}
+  }
+  return <main className="get-app">
+    <section className="surface">
+      <div className="art" />
+      <img src="/oraculo/icon-192.png" alt="" width="76" height="76"/>
+      <h1>Oráculo</h1>
+      <p>Acompanhe posições, metas e fechamentos do seu computador em tempo real.</p>
+      {installed?<p role="status">Instalação concluída. Abra o ícone Oráculo na tela inicial.</p>:<>
+        {!apple&&<button className="primary" onClick={install}><Download size={19}/>{ready?'Instalar Oráculo':'Como instalar o Oráculo'}</button>}
+        {apple?<p><Share size={16}/> No Safari, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>. Mantenha a abertura como app ativada.</p>:
+        (help||!ready)&&<p>Abra este endereço no Chrome ou Edge. No menu, escolha <b>Instalar aplicativo</b> ou <b>Adicionar à tela inicial</b> e confirme a instalação.</p>}
+      </>}
+      <p className="next"><Smartphone size={18}/> Depois, abra pelo ícone Oráculo e entre com seu acesso da área de membros.</p>
+    </section>
+  </main>
 }
 
 function session(){
@@ -65,14 +74,13 @@ function App(){
     finally{lock(false)}
   }
   function logout(){
-    if(!confirm('Sair do Oráculo e da área de membros neste navegador?'))return
-    if('serviceWorker' in navigator&&'PushManager' in window)void navigator.serviceWorker.getRegistration().then(r=>r?.pushManager.getSubscription()).then(s=>s?.unsubscribe()).catch(()=>{})
+    if(!confirm('Sair do aplicativo Oráculo?'))return
+    if('serviceWorker' in navigator&&'PushManager' in window)void navigator.serviceWorker.getRegistration('/oraculo/').then(r=>r?.scope===location.origin+'/oraculo/'?r.pushManager.getSubscription():null).then(s=>s?.unsubscribe()).catch(()=>{})
     clearMemberSessionStorage();set(null)
   }
   return <main>
     <header className="row"><img src="/oraculo/icon-192.png" width="40" height="40" alt=""/><strong>ORÁCULO</strong>
     {user&&<button className="quiet" onClick={logout}><LogOut size={16}/>Sair</button>}</header>
-    <Install/>
     {user?<OracleLive key={user} authHeaders={()=>buildMemberAuthHeaders(user)}/>:
       <form onSubmit={login} className="surface login">
         <div className="art"></div><h1>Entre no Oráculo</h1>
@@ -85,4 +93,5 @@ function App(){
       </form>}
   </main>
 }
-createRoot(document.getElementById('root')!).render(<App/>)
+const standalone=matchMedia('(display-mode: standalone)').matches||!!(navigator as Navigator&{standalone?:boolean}).standalone
+createRoot(document.getElementById('root')!).render(standalone?<App/>:<Install/>)

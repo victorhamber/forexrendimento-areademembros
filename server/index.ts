@@ -207,7 +207,7 @@ app.use(express.json({ limit: '2mb' }));
 
 registerForexRoutes(app, prisma);
 registerOraculoPublicRoutes(app, prisma);
-registerOracleLive(app);
+registerOracleLive(app,undefined,prisma);
 registerMemberApiRoutes(app, prisma);
 registerTashWebhookRoutes(app, prisma);
 registerEadAndTrialRoutes(app, prisma);
@@ -1812,6 +1812,11 @@ if (fs.existsSync(distPath)) {
     res.sendFile(filePath);
   });
 
+  app.get('/oraculo/', (req,res)=>{
+    if(req.path==='/oraculo')return res.redirect(302,'/oraculo/')
+    res.set('Cache-Control','no-store')
+    return res.sendFile(path.join(distPath,'oraculo','index.html'))
+  })
   app.use(express.static(distPath));
 
   // Client side routing fallback

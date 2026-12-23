@@ -35,3 +35,10 @@ small{letter-spacing:.09em;font-size:11px;color:var(--cyan);font-weight:700}
 .pause{background:#352b20;color:#ffd08a;border-color:#71502b}.disconnect{justify-self:center}
 [role=status],[role=alert]{border-radius:12px;padding:13px;background:#143449;color:#bbecff;overflow-wrap:anywhere}[role=alert]{background:#402531;color:#ffb4bd}
 @media(max-width:360px){main{padding-inline:12px}.row{gap:6px}.surface{padding:15px}.tabs button{font-size:12px}.install{padding:8px}.install .row>svg{display:none}}
+.get-app{max-width:480px;min-height:100dvh;display:grid;align-content:center}
+.get-app .surface{display:grid;gap:16px;text-align:center;padding:22px}
+.get-app .art{margin:-22px -22px 0}
+.get-app img{justify-self:center;margin-top:-54px;position:relative;border:3px solid #0f1c2e;border-radius:20px}
+.get-app .primary{width:100%;min-height:50px}
+.get-app .next{border-top:1px solid var(--line);padding-top:16px}
+.get-app svg{vertical-align:middle}

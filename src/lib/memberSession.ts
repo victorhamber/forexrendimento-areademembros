@@ -1,7 +1,8 @@
-export const MEMBER_USER_ID_KEY = 'contentpro_userId';
-export const MEMBER_EMAIL_KEY = 'contentpro_userEmail';
-export const MEMBER_NAME_KEY = 'contentpro_userName';
-export const MEMBER_TOKEN_KEY = 'contentpro_token';
+const sessionPrefix = typeof location !== 'undefined' && location.pathname.startsWith('/oraculo/') ? 'oraculo_app_' : 'contentpro_';
+export const MEMBER_USER_ID_KEY = sessionPrefix+'userId';
+export const MEMBER_EMAIL_KEY = sessionPrefix+'userEmail';
+export const MEMBER_NAME_KEY = sessionPrefix+'userName';
+export const MEMBER_TOKEN_KEY = sessionPrefix+'token';
 
 export type SessionExpiredReason = 'unauthorized' | 'token-expired';
 

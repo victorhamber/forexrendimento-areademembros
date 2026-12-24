@@ -15,7 +15,7 @@ function openBinding(id:string,value:string){
   cipher.setAuthTag(bytes.subarray(-16))
   return JSON.parse(Buffer.concat([cipher.update(bytes.subarray(12,-16)),cipher.final()]).toString())
 }
-import { vapid, publicKey, subscribe, dispatch, type Channel } from './oraclePush.js'
+import { vapid, publicKey, subscribe, dispatch, testNotification, type Channel } from './oraclePush.js'
 import type { Application } from 'express'
 import { randomBytes, randomInt, createHash } from 'node:crypto'
 import { resolveUserId, resolveUserEmail } from '../auth/resolveUser.js'
@@ -93,6 +93,12 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
     if(req.method==='GET')return res.json({publicKey,alerts:!!s?.channel.sub,failed:!!s?.channel.error,linked:!!s?.claimed,pending:!!s?.pending,data:s?.data??null,age:s?.updated?Date.now()-s.updated:null})
     if(req.method==='DELETE'){await revoke(id);return res.json({ok:true})}
     if(req.method!=='POST')return res.sendStatus(405)
+    if(req.path.endsWith('/test-alert')){
+      if(!s?.claimed||!s.channel.sub||s.email!==email||req.body?.endpoint!==s.channel.sub.endpoint)return res.sendStatus(409)
+      if(!checkRateLimit('oracle-test:'+id,3,60000))return res.sendStatus(429)
+      const ok=await testNotification(s.channel,randomBytes(16).toString('hex'),deliver)
+      return ok?res.json({ok:true}):res.sendStatus(502)
+    }
     if(req.path.endsWith('/pair')){
       if(s?.pending)return res.sendStatus(409)
       if(!checkRateLimit('pair-issue:'+id,5,300000))return res.sendStatus(429)

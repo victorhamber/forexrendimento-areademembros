@@ -115,6 +115,29 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
       await refresh('after')
     }catch{warn('Pedido sem confirmação. Atualize e confira o vínculo.')}finally{lock(false)}
   }
+  const [testing,testBusy]=useState(false)
+  const [feedback,inform]=useState('')
+  async function testAlert(){
+    if(testing)return
+    testBusy(true)
+    inform('Enviando teste…')
+    try{
+      if(!('Notification' in window)||Notification.permission!=='granted'||!('serviceWorker' in navigator)){
+        inform('Permita notificações para o Oráculo nas configurações deste aparelho.')
+        return
+      }
+      const reg=await navigator.serviceWorker.getRegistration('/oraculo/')
+      const sub=reg?.scope===location.origin+'/oraculo/'?await reg.pushManager.getSubscription():null
+      if(!sub){inform('Abra o app instalado no aparelho vinculado e confira as permissões.');return}
+      const res=await memberFetch(url+'/test-alert',{method:'POST',headers:{...auth.current(),'Content-Type':'application/json'},
+        body:JSON.stringify({endpoint:sub.endpoint})})
+      if(res.status===409){inform('Este aparelho não corresponde ao vínculo atual. Confira o pareamento.');return}
+      if(res.status===429){inform('Aguarde um minuto antes de repetir o teste.');return}
+      if(!res.ok||!(await res.json()).ok)throw Error()
+      inform('Teste enviado. Se o aviso chegou sem som, confira o volume de notificações e o modo Não Perturbe.')
+    }catch{inform('Não foi possível confirmar o envio. Confira a conexão e tente novamente.')}
+    finally{testBusy(false)}
+  }
   const [hidden,hide]=useState(false)
   const [tab,select]=useState<'positions'|'goals'>('positions')
   const [points,record]=useState<number[]>([])
@@ -196,6 +219,13 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
       {live.pending?<p role="status">Pausa solicitada. Aguarde a confirmação do computador.</p>:d.paused?<p>Para retomar, use o computador.</p>:
         <button className="pause" disabled={busy||!fresh} onClick={()=>{if(confirm('Pausar novas entradas automáticas e solicitar a retirada das pendentes geridas? As saídas continuam e a retomada é pelo computador.'))void action('/pause')}}><Pause size={17}/>Pausar novas entradas</button>}
     </>}
+    {live?.linked&&<section className="surface detail">
+      <h2>Notificações</h2>
+      <p>O som segue os ajustes do celular.</p>
+      <button className="quiet" disabled={testing||busy||!live.alerts} onClick={testAlert}><Bell size={16}/>Testar notificação</button>
+      {!live.alerts&&<p>Ative as notificações e refaça o vínculo neste aparelho.</p>}
+      {feedback&&<p role="status">{feedback}</p>}
+    </section>}
     {live&&problem&&<p role="alert">{problem}</p>}
     {live?.failed&&<p role="alert">Falha na entrega dos alertas. Confira as permissões e refaça o vínculo.</p>}
     {error&&<p role="status">{error}</p>}

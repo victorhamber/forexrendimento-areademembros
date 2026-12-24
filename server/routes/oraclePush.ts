@@ -33,16 +33,29 @@ export function dispatch(channel:Channel,rows:unknown,deliver=webpush.sendNotifi
     const title=notice?(row.kind==='marketing'?'Oráculo · Marketing':'Oráculo · Oportunidade'):'Oráculo · Fechamento confirmado'
     const body=notice?[row.title,row.body].filter(Boolean).join(' · '):
       row.symbol+' · '+row.label+' · '+row.money+(row.incomplete?' (custos incompletos)':'')
-    void Promise.resolve().then(()=>{
-      if(channel.sub!==sub)return
-      return deliver(sub,JSON.stringify({id:row.id,title,body}),{
+    void notify(channel,sub,row.id,title,body,deliver)
+  }
+}
+
+async function notify(channel:Channel,sub:Subscription,id:string,title:string,body:string,deliver:typeof webpush.sendNotification){
+  if(channel.sub!==sub)return false
+  try{
+      await deliver(sub,JSON.stringify({id,title,body}),{
         TTL:90,timeout:8000,urgency:'high',
         vapidDetails:{subject:'https://forexrendimento.com',...(channel.signing??vapid)}
       })
-    }).then(()=>{if(channel.sub===sub)channel.error=false}).catch(err=>{
-      if(channel.sub!==sub)return
+    if(channel.sub===sub)channel.error=false
+    return true
+  }catch(err:any){
+    if(channel.sub===sub){
       channel.error=true
       if([404,410].includes(err?.statusCode))delete channel.sub
-    })
+    }
+    return false
   }
+}
+
+export function testNotification(channel:Channel,id:string,deliver=webpush.sendNotification){
+  return channel.sub && notify(channel,channel.sub,id,'Oráculo · Teste de notificação',
+    'Este é um teste do alerta de fechamento. Nenhuma operação foi realizada.',deliver)
 }

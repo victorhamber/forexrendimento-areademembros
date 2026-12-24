@@ -30,10 +30,10 @@ function Install({enter}:{enter:()=>void}){
     <section className="surface">
       <div className="art" />
       <img src="/oraculo/icon-192.png" alt="" width="76" height="76"/>
-      <h1>Oráculo</h1>
-      <p>Acompanhe posições, metas e fechamentos do seu computador em tempo real.</p>
+      <h1>Oráculo</h1><strong>App de acompanhamento</strong>
+      <p>Veja suas operações e receba alertas no celular. Para operar, mantenha o robô aberto no computador com o MT5 conectado.</p>
       {installed?<p role="status">Instalação concluída. Abra o ícone Oráculo na tela inicial.</p>:<>
-        {!apple&&<button className="primary" onClick={install}><Download size={19}/>{ready?'Instalar Oráculo':'Como instalar o Oráculo'}</button>}
+        {!apple&&<button className="primary" onClick={install}><Download size={19}/>{ready?'Instalar app de acompanhamento':'Como instalar o app'}</button>}
         {apple?<p><Share size={16}/> No Safari, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>. Mantenha a abertura como app ativada.</p>:
         (help||!ready)&&<p>Abra este endereço no Chrome ou Edge. No menu, escolha <b>Instalar aplicativo</b> ou <b>Adicionar à tela inicial</b> e confirme a instalação.</p>}
       </>}

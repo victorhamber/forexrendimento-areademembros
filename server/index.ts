@@ -1,5 +1,6 @@
 import './loadEnv.js';
 import express from 'express';
+import { registerMonitorRoute } from './routes/monitorRoute.js';
 import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
@@ -215,7 +216,7 @@ app.get('/instalar-oraculo', (_req,res)=>{
 app.use((req,res,next)=>{
   if(req.hostname!==oracleHost)return next()
   if(req.path==='/')return res.redirect(302,'/oraculo/')
-  if(req.path==='/api/auth/login'||req.path==='/api/me/oraculo/live'||req.path.startsWith('/api/me/oraculo/live/')
+  if(req.path==='/api/auth/monitor-route'||req.path==='/api/auth/login'||req.path==='/api/me/oraculo/live'||req.path.startsWith('/api/me/oraculo/live/')
     ||req.path==='/oraculo'||req.path.startsWith('/oraculo/')||req.path.startsWith('/assets/'))return next()
   res.sendStatus(404)
 })
@@ -494,6 +495,12 @@ function loginRateKeys(req: express.Request, email: string) {
   return { account: `login_${ip}_${email}`, ip: `login_ip_${ip}` };
 }
 
+registerMonitorRoute(app, true, async (email,code)=>{
+  const user=await prisma.user.findUnique({where:{email},select:{id:true}})
+  if(!user||!(await userHasMemberAccess(prisma,user.id)))return
+  await sendEmail(prisma,email,'Oráculo Monitor · Forex Rendimento',
+    '<h2>Confirme seu acesso ao Oráculo Monitor</h2><p>Código de Forex Rendimento</p><h1>'+code+'</h1><p>Válido por 5 minutos. Digite apenas no aplicativo. Se não solicitou, ignore este e-mail.</p>')
+})
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;

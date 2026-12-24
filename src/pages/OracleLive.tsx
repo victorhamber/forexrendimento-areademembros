@@ -157,6 +157,7 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
   const floating=d?.positions.reduce((s,p)=>s+p.profit,0)??0
   const [period,choosePeriod]=useState<'day'|'week'|'month'>('day')
   const net=d?.closed?.[period]
+  const closedMoney=(v:number)=>v===0&&!hidden?"+0,00":signed(v)
   const periods=[['day','Hoje'],['week','7 dias'],['month','30 dias']] as const
   const refreshButton=<button className="quiet" disabled={checking||busy} onClick={()=>void refresh('manual')}><RefreshCw size={16}/>{checking?'Atualizando…':'Atualizar'}</button>
   return <section ref={panel} className="oracle-live" aria-label="Oráculo ao vivo">
@@ -208,8 +209,8 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
         </div>
         <div aria-live="polite">
           {net==null?<p>Aguardando histórico do Oráculo 0.5.130 ou superior.</p>:<>
-            <strong className={hidden||net===0?'':net>0?'good':'negative'}>{signed(net)} {d.currency}</strong>
-            {d.balance>0&&<p>{signed(net/d.balance*100)}% da banca</p>}
+            <strong className={hidden||net===0?'':net>0?'good':'negative'}>{closedMoney(net)} {d.currency}</strong>
+            {d.balance>0&&<p>{closedMoney(net/d.balance*100)}% da banca</p>}
           </>}
         </div>
         <small>Todos os ativos · resultado líquido do Oráculo</small>

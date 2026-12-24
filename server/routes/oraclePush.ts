@@ -4,6 +4,11 @@ import * as webpush from 'web-push'
 export const vapid=webpush.generateVAPIDKeys()
 export const publicKey=vapid.publicKey
 type Subscription=import('web-push').PushSubscription
+type Alert={id:string,title:string,body:string,sound:string,at:number}
+const recent=new WeakMap<Channel,Alert[]>()
+export function monitorAlerts(channel:Channel){
+  return (recent.get(channel)??[]).filter(alert=>Date.now()-alert.at<90000)
+}
 export type Channel={signing?:typeof vapid,sub?:Subscription,seen:Set<string>,error?:boolean}
 const destinations=new Set(['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com'])
 
@@ -21,7 +26,7 @@ export function subscribe(body:unknown):Subscription|null {
 
 export function dispatch(channel:Channel,rows:unknown,deliver=webpush.sendNotification){
   const sub=channel.sub
-  if(!sub||!Array.isArray(rows))return
+  if(!Array.isArray(rows))return
   for(const row of rows.slice(0,10)){
     if(!row||typeof row.id!=='string'||!/^[a-f0-9]{32}$/.test(row.id)||channel.seen.has(row.id))continue
     const text=(v:unknown,n:number)=>typeof v==='string'&&v.length<=n&&!/[\x00-\x1f]/.test(v)
@@ -33,7 +38,12 @@ export function dispatch(channel:Channel,rows:unknown,deliver=webpush.sendNotifi
     const title=notice?(row.kind==='marketing'?'Oráculo · Marketing':'Oráculo · Oportunidade'):'Oráculo · Fechamento confirmado'
     const body=notice?[row.title,row.body].filter(Boolean).join(' · '):
       row.symbol+' · '+row.label+' · '+row.money+(row.incomplete?' (custos incompletos)':'')
-    void notify(channel,sub,row.id,title,body,deliver)
+    const sound=notice?(row.kind==='marketing'?'mensagem':'opportunity'):
+        Number.parseFloat(row.money)>0?'profit':'closed'
+    const alerts=monitorAlerts(channel)
+    alerts.push({id:row.id,title,body,sound,at:Date.now()})
+    recent.set(channel,alerts.slice(-50))
+    if(sub)void notify(channel,sub,row.id,title,body,deliver)
   }
 }
 

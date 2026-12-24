@@ -15,7 +15,7 @@ function openBinding(id:string,value:string){
   cipher.setAuthTag(bytes.subarray(-16))
   return JSON.parse(Buffer.concat([cipher.update(bytes.subarray(12,-16)),cipher.final()]).toString())
 }
-import { vapid, publicKey, subscribe, dispatch, testNotification, type Channel } from './oraclePush.js'
+import { vapid, publicKey, subscribe, dispatch, monitorAlerts, testNotification, type Channel } from './oraclePush.js'
 import type { Application } from 'express'
 import { randomBytes, randomInt, createHash } from 'node:crypto'
 import { resolveUserId, resolveUserEmail } from '../auth/resolveUser.js'
@@ -92,7 +92,9 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
     if(!id||!email)return res.sendStatus(401)
     if(!checkRateLimit('oracle-member:'+id,60,60000))return res.sendStatus(429)
     const s=lookup(id)
-    if(req.method==='GET')return res.json({publicKey,alerts:!!s?.channel.sub,failed:!!s?.channel.error,linked:!!s?.claimed,pending:!!s?.pending,data:s?.data??null,age:s?.updated?Date.now()-s.updated:null})
+    if(req.method==='GET')return res.json({publicKey,
+      ...(req.get('X-Oraculo-Monitor')==='android'&&s?.claimed&&s.email===email
+        ?{events:monitorAlerts(s.channel)}:{}),alerts:!!s?.channel.sub,failed:!!s?.channel.error,linked:!!s?.claimed,pending:!!s?.pending,data:s?.data??null,age:s?.updated?Date.now()-s.updated:null})
     if(req.method==='DELETE'){await revoke(id);return res.json({ok:true})}
     if(req.method!=='POST')return res.sendStatus(405)
     if(req.path.endsWith('/test-alert')){
@@ -172,6 +174,6 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
     }
     if(data.paused)s.pending=false
     dispatch(s.channel,req.body.closures,deliver)
-    return res.json({pause:s.pending,push:!!s.channel.sub})
+    return res.json({pause:s.pending,push:true})
   })
 }

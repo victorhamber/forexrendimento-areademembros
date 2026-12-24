@@ -35,7 +35,9 @@ function snapshot(b:any) {
     positions.push({symbol:p.symbol,side:p.side,lots:p.lots,profit:p.profit})
   }
   const {balance,equity,gain,loss,orders,total,currency,running,paused,goals}=b
-  return {balance,equity,gain,loss,orders,total,currency,running,paused,goals,positions}
+  const closed=b.closed&&[b.closed.day,b.closed.week,b.closed.month].every(Number.isFinite)
+    ? {day:b.closed.day,week:b.closed.week,month:b.closed.month}:null
+  return {balance,equity,gain,loss,orders,total,currency,running,paused,goals,positions,closed}
 }
 const hash=(v:string)=>createHash('sha256').update(v).digest('hex')
 type Session={channel:Channel,email:string,key:string,expires:number,claimed:boolean,pending:boolean,updated:number,data:ReturnType<typeof snapshot>}

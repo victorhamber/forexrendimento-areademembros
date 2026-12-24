@@ -6,6 +6,7 @@ import { memberFetch } from '../lib/memberSession'
 import { phoneSubscription } from '../lib/oraclePush'
 
 type Live={publicKey:string,alerts:boolean,failed:boolean,linked:boolean,pending:boolean,age:number|null,data:null|{
+  closed?:{day:number,week:number,month:number}|null,
   balance:number,equity:number,currency:string,total:number,orders:number,running:boolean,paused:boolean,
   goals:string[],gain:number,loss:number,positions:{symbol:string,side:string,lots:number,profit:number}[]
 }}
@@ -154,6 +155,9 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
   const low=Math.min(...points), high=Math.max(...points)
   const path=points.map((v,i)=>[i*300/Math.max(1,points.length-1),high===low?35:65-(v-low)*60/(high-low)].join(',')).join(' ')
   const floating=d?.positions.reduce((s,p)=>s+p.profit,0)??0
+  const [period,choosePeriod]=useState<'day'|'week'|'month'>('day')
+  const net=d?.closed?.[period]
+  const periods=[['day','Hoje'],['week','7 dias'],['month','30 dias']] as const
   const refreshButton=<button className="quiet" disabled={checking||busy} onClick={()=>void refresh('manual')}><RefreshCw size={16}/>{checking?'Atualizando…':'Atualizar'}</button>
   return <section ref={panel} className="oracle-live" aria-label="Oráculo ao vivo">
     {!live?<div className="surface"><p>{problem}</p>{refreshButton}</div>:!live.linked?
@@ -196,6 +200,20 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
         </div>
       </section>
       <div className="times">{received&&<span>Dados às {received}</span>}{last&&<span>Consulta às {last}</span>}</div>
+      <section className="surface closed-results" aria-label="Resultados fechados">
+        <h2>Fechados · dia da corretora</h2>
+        <div className="tabs" role="group" aria-label="Período dos fechamentos">
+          {periods.map(([key,label])=><button key={key} aria-pressed={period===key}
+            onClick={()=>choosePeriod(key)}>{label}</button>)}
+        </div>
+        <div aria-live="polite">
+          {net==null?<p>Aguardando histórico do Oráculo 0.5.130 ou superior.</p>:<>
+            <strong className={hidden||net===0?'':net>0?'good':'negative'}>{signed(net)} {d.currency}</strong>
+            {d.balance>0&&<p>{signed(net/d.balance*100)}% da banca</p>}
+          </>}
+        </div>
+        <small>Todos os ativos · resultado líquido do Oráculo</small>
+      </section>
       <div className="tabs">
         <button aria-pressed={tab==='positions'} onClick={()=>select('positions')}><Layers size={16}/>Posições · {d.total}</button>
         <button aria-pressed={tab==='goals'} onClick={()=>select('goals')}><Target size={16}/>Metas</button>

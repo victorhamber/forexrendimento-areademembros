@@ -9,7 +9,8 @@ const recent=new WeakMap<Channel,Alert[]>()
 export function monitorAlerts(channel:Channel){
   return (recent.get(channel)??[]).filter(alert=>Date.now()-alert.at<90000)
 }
-export type Channel={signing?:typeof vapid,sub?:Subscription,seen:Set<string>,error?:boolean}
+import { sendAndroid,type Device } from './oracleFcm.js'
+export type Channel={android?:Device,signing?:typeof vapid,sub?:Subscription,seen:Set<string>,error?:boolean}
 const destinations=new Set(['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com'])
 
 export function subscribe(body:unknown):Subscription|null {
@@ -43,6 +44,7 @@ export function dispatch(channel:Channel,rows:unknown,deliver=webpush.sendNotifi
     const alerts=monitorAlerts(channel)
     alerts.push({id:row.id,title,body,sound,at:Date.now()})
     recent.set(channel,alerts.slice(-50))
+    if(channel.android)void sendAndroid(channel.android,row.id,sound)
     if(sub)void notify(channel,sub,row.id,title,body,deliver)
   }
 }

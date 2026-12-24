@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client'
 import { createCipheriv, createDecipheriv, createHmac } from 'node:crypto'
 
+import { validDevice } from './oracleFcm.js'
 const lifetime=30*86400000
 function keyFor(id:string){
   return createHmac('sha256',process.env.JWT_SECRET!.trim()).update('live-pairing-v1:'+id).digest()
@@ -54,7 +55,7 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
       const id=row.userId
       let saved
       try{saved=openBinding(id,row.binding)}catch{continue}
-      sessions.set(id,{channel:{sub:subscribe(saved.sub)??undefined,signing:saved.signing,seen:new Set()},email:saved.email,key:row.digest,claimed:true,
+      sessions.set(id,{channel:{android:validDevice(saved.android)?saved.android:undefined,sub:subscribe(saved.sub)??undefined,signing:saved.signing,seen:new Set()},email:saved.email,key:row.digest,claimed:true,
         pending:false,updated:0,data:null,expires:row.expires.getTime()})
       keys.set(row.digest,id)
     }
@@ -97,6 +98,19 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
         ?{events:monitorAlerts(s.channel)}:{}),alerts:!!s?.channel.sub,failed:!!s?.channel.error,linked:!!s?.claimed,pending:!!s?.pending,data:s?.data??null,age:s?.updated?Date.now()-s.updated:null})
     if(req.method==='DELETE'){await revoke(id);return res.json({ok:true})}
     if(req.method!=='POST')return res.sendStatus(405)
+    if(req.path.endsWith('/android')){
+      if(!s?.claimed||s.email!==email||!validDevice(req.body))return res.sendStatus(400)
+      const {token,binding}=req.body,android={token,binding}
+      if(s.channel.android?.token!==token||s.channel.android.binding!==binding){
+        if(db){
+          const saved=seal(id,{sub:s.channel.sub,signing:s.channel.signing,email:s.email,android})
+          const result=await db.oraclePairing.updateMany({where:{userId:id,digest:s.key},data:{binding:saved}})
+          if(!result.count||sessions.get(id)!==s)return res.sendStatus(409)
+        }
+        s.channel.android=android
+      }
+      return res.json({registered:true})
+    }
     if(req.path.endsWith('/test-alert')){
       if(!s?.claimed||!s.channel.sub||s.email!==email||req.body?.endpoint!==s.channel.sub.endpoint)return res.sendStatus(409)
       if(!checkRateLimit('oracle-test:'+id,3,60000))return res.sendStatus(429)

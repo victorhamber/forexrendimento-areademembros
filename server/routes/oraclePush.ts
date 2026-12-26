@@ -44,7 +44,7 @@ export function dispatch(channel:Channel,rows:unknown,deliver=webpush.sendNotifi
     const alerts=monitorAlerts(channel)
     alerts.push({id:row.id,title,body,sound,at:Date.now()})
     recent.set(channel,alerts.slice(-50))
-    if(channel.android)void sendAndroid(channel.android,row.id,sound)
+    if(channel.android)void sendAndroid(channel.android,row.id,sound,title,body)
     if(sub)void notify(channel,sub,row.id,title,body,deliver)
   }
 }

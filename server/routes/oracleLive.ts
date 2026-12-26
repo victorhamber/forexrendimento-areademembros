@@ -3,6 +3,7 @@ import { createCipheriv, createDecipheriv, createHmac } from 'node:crypto'
 
 import { validDevice } from './oracleFcm.js'
 const lifetime=30*86400000
+const ticketTtl=45000
 function keyFor(id:string){
   return createHmac('sha256',process.env.JWT_SECRET!.trim()).update('live-pairing-v1:'+id).digest()
 }
@@ -22,6 +23,33 @@ import { randomBytes, randomInt, createHash } from 'node:crypto'
 import { resolveUserId, resolveUserEmail } from '../auth/resolveUser.js'
 import { checkRateLimit } from '../lib/rateLimitMem.js'
 
+type Ticket={id:string,symbol:string,side:'buy'|'sell',lot:number,sl:boolean,tp:boolean,trail:boolean}
+type TicketResult={id:string,ok:boolean,text:string}
+function names(value:unknown){
+  if(value===undefined)return [] as string[]
+  if(!Array.isArray(value)||value.length>40)return null
+  const out:string[]=[]
+  for(const name of value){
+    if(typeof name!=='string'||!name||name.length>64)return null
+    if(!out.includes(name))out.push(name)
+  }
+  return out
+}
+function ticketOf(b:any):Ticket|null{
+  if(!b||typeof b.id!=='string'||!/^[a-f0-9]{32}$/.test(b.id)
+    ||typeof b.symbol!=='string'||!b.symbol||b.symbol.length>64
+    ||(b.side!=='buy'&&b.side!=='sell')
+    ||typeof b.sl!=='boolean'||typeof b.tp!=='boolean'||typeof b.trail!=='boolean'
+    ||(b.trail&&!b.sl)||!Number.isFinite(b.lot))return null
+  const lot=Math.round(b.lot*100)/100
+  if(lot<0.01||lot>100)return null
+  return {id:b.id,symbol:b.symbol,side:b.side,lot,sl:b.sl,tp:b.tp,trail:b.trail}
+}
+function resultOf(b:any):TicketResult|null{
+  if(!b||typeof b.id!=='string'||!/^[a-f0-9]{32}$/.test(b.id)||typeof b.ok!=='boolean'
+    ||typeof b.text!=='string'||!b.text||b.text.length>240)return null
+  return {id:b.id,ok:b.ok,text:b.text}
+}
 function snapshot(b:any) {
   if (!b || ![b.balance,b.equity,b.gain,b.loss].every(Number.isFinite)
       || ![b.orders,b.total].every(n=>Number.isSafeInteger(n)&&n>=0)
@@ -29,6 +57,8 @@ function snapshot(b:any) {
       || typeof b.running!=='boolean'||typeof b.paused!=='boolean'
       || !Array.isArray(b.goals)||b.goals.length>20||!b.goals.every((g:unknown)=>typeof g==='string'&&g.length<=60)
       || !Array.isArray(b.positions)||b.positions.length!==Math.min(100,b.total)) return null
+  const symbols=names(b.symbols)
+  if(!symbols)return null
   const positions=[]
   for(const p of b.positions){
     if(!p||typeof p.symbol!=='string'||p.symbol.length>64||!['BUY','SELL'].includes(p.side)
@@ -38,10 +68,13 @@ function snapshot(b:any) {
   const {balance,equity,gain,loss,orders,total,currency,running,paused,goals}=b
   const closed=b.closed&&[b.closed.day,b.closed.week,b.closed.month].every(Number.isFinite)
     ? {day:b.closed.day,week:b.closed.week,month:b.closed.month}:null
-  return {balance,equity,gain,loss,orders,total,currency,running,paused,goals,positions,closed}
+  return {balance,equity,gain,loss,orders,total,currency,running,paused,goals,positions,closed,symbols}
 }
 const hash=(v:string)=>createHash('sha256').update(v).digest('hex')
-type Session={channel:Channel,email:string,key:string,expires:number,claimed:boolean,pending:boolean,updated:number,data:ReturnType<typeof snapshot>}
+type Session={channel:Channel,email:string,key:string,expires:number,claimed:boolean,pending:boolean,updated:number,data:ReturnType<typeof snapshot>,ticket:Ticket|null,ticketAt:number,ticketResult:TicketResult|null}
+function blank():Pick<Session,'ticket'|'ticketAt'|'ticketResult'>{
+  return {ticket:null,ticketAt:0,ticketResult:null}
+}
 export function registerOracleLive(app: Application,deliver?:typeof import('web-push').sendNotification,db?:PrismaClient){
   const sessions=new Map<string,Session>()
   const keys=new Map<string,string>()
@@ -56,7 +89,7 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
       let saved
       try{saved=openBinding(id,row.binding)}catch{continue}
       sessions.set(id,{channel:{android:validDevice(saved.android)?saved.android:undefined,sub:subscribe(saved.sub)??undefined,signing:saved.signing,seen:new Set()},email:saved.email,key:row.digest,claimed:true,
-        pending:false,updated:0,data:null,expires:row.expires.getTime()})
+        pending:false,updated:0,data:null,expires:row.expires.getTime(),...blank()})
       keys.set(row.digest,id)
     }
   }
@@ -75,10 +108,17 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
     if(s){delete s.channel.sub;keys.delete(s.key)}
     sessions.delete(id)
   }
+  function expireTicket(s:Session){
+    if(s.ticket&&Date.now()-s.ticketAt>ticketTtl){
+      s.ticketResult={id:s.ticket.id,ok:false,text:'Pedido expirado. O computador não confirmou a tempo.'}
+      s.ticket=null
+    }
+  }
   function lookup(id:string){
     const s=sessions.get(id)
     if(s && s.expires>Date.now()){
       if(s.data && Date.now()-s.updated>120000)s.data=null
+      expireTicket(s)
       return s
     }
     clear(id)
@@ -95,7 +135,8 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
     const s=lookup(id)
     if(req.method==='GET')return res.json({publicKey,
       ...(req.get('X-Oraculo-Monitor')==='android'&&s?.claimed&&s.email===email
-        ?{events:monitorAlerts(s.channel)}:{}),alerts:!!s?.channel.sub,failed:!!s?.channel.error,linked:!!s?.claimed,pending:!!s?.pending,data:s?.data??null,age:s?.updated?Date.now()-s.updated:null})
+        ?{events:monitorAlerts(s.channel)}:{}),alerts:!!s?.channel.sub,failed:!!s?.channel.error,linked:!!s?.claimed,pending:!!s?.pending,data:s?.data??null,age:s?.updated?Date.now()-s.updated:null,
+      ticket:s?.ticket??null,ticket_result:s?.ticketResult??null})
     if(req.method==='DELETE'){await revoke(id);return res.json({ok:true})}
     if(req.method!=='POST')return res.sendStatus(405)
     if(req.path.endsWith('/android')){
@@ -133,9 +174,20 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
       for(const [owner,other] of sessions){
         if(other.channel.sub?.endpoint===sub.endpoint)await revoke(owner)
       }
-      sessions.set(id,{channel:{sub,signing:vapid,seen:new Set()},key,email,expires:Date.now()+300000,claimed:false,pending:false,updated:0,data:null})
+      sessions.set(id,{channel:{sub,signing:vapid,seen:new Set()},key,email,expires:Date.now()+300000,claimed:false,pending:false,updated:0,data:null,...blank()})
       keys.set(key,id)
       return res.json({code})
+    }
+    if(req.path.endsWith('/ticket')){
+      if(!s?.claimed||s.email!==email||!s.data||Date.now()-s.updated>30000)return res.sendStatus(409)
+      const ticket=ticketOf(req.body)
+      if(!ticket)return res.sendStatus(400)
+      if(!s.data.symbols.includes(ticket.symbol)||s.ticket||s.ticketResult?.id===ticket.id)return res.sendStatus(409)
+      if(!checkRateLimit('oracle-ticket:'+id,8,60000))return res.sendStatus(429)
+      s.ticket=ticket
+      s.ticketAt=Date.now()
+      s.ticketResult=null
+      return res.json({ok:true,id:ticket.id})
     }
     if(!req.path.endsWith('/pause')||!s?.data||Date.now()-s.updated>30000)return res.sendStatus(409)
     s.pending=!s.data.paused
@@ -187,7 +239,13 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
       s.expires=expires
     }
     if(data.paused)s.pending=false
+    const reported=resultOf(req.body?.ticket_result)
+    if(reported&&((s.ticket&&s.ticket.id===reported.id)||(s.ticketResult&&s.ticketResult.id===reported.id))){
+      s.ticketResult=reported
+      if(s.ticket?.id===reported.id)s.ticket=null
+    }
+    expireTicket(s)
     dispatch(s.channel,req.body.closures,deliver)
-    return res.json({pause:s.pending,push:true})
+    return res.json({pause:s.pending,push:true,ticket:s.ticket})
   })
 }

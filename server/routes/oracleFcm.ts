@@ -23,14 +23,15 @@ async function authorize(){
   cached={value:data.access_token,until:Date.now()+3300000}
   return cached.value
 }
-export async function sendAndroid(device:Device,id:string,sound:string){
+export async function sendAndroid(device:Device,id:string,sound:string,title:string,body:string){
   if(!validDevice(device)||!process.env.ORACULO_FCM_EMAIL)return
+  if(typeof title!=='string'||!title||title.length>96||typeof body!=='string'||!body||body.length>250)return
   try{
     const access=cached&&Date.now()<cached.until?cached.value:await(pending??=authorize().finally(()=>{pending=undefined}))
     const r=await fetch('https://fcm.googleapis.com/v1/projects/oraculo-monitor/messages:send',{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
       headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},
-      body:JSON.stringify({message:{token:device.token,data:{id,sound,binding:device.binding},
+      body:JSON.stringify({message:{token:device.token,data:{id,sound,binding:device.binding,title,body},
         android:{priority:'HIGH',ttl:'90s'}}})
     })
     if(r.status===401)cached=undefined

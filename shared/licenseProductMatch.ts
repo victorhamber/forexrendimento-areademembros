@@ -102,9 +102,9 @@ function productsBySystem(products: ProductLite[], systemId: string): ProductLit
  * - 5162473: systemId atual no painel
  * - 516247: systemId antigo do EA
  * - 5162372: product.id Hotmart / licenças migradas do WordPress
- * - test: sandbox / oferta teste
+ * test, teste e oraculo são produtos próprios e não entram neste grupo.
  */
-const SYSTEM_ID_ALIAS_GROUPS: string[][] = [['516247', '5162473', '5162372', 'test']];
+const SYSTEM_ID_ALIAS_GROUPS: string[][] = [['516247', '5162473', '5162372']];
 
 export function equivalentSystemIds(systemId: string): string[] {
   const sid = String(systemId || '').trim();

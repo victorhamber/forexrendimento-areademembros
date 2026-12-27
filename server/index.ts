@@ -208,10 +208,9 @@ app.use(express.json({ limit: '2mb' }));
 
 // Serve o app no mesmo serviço e banco, com origem de instalação independente.
 const oracleHost = 'app-oraculo.forexrendimento.com'
-const separateOracle = process.env.ORACULO_APP_HOST?.trim().toLowerCase() === oracleHost
 app.get('/instalar-oraculo', (_req,res)=>{
   res.set('Cache-Control','no-store')
-  res.redirect(302,separateOracle?'https://'+oracleHost+'/oraculo/?install=1':'/oraculo/?install=1')
+  res.redirect(302,'https://go.trajettu.com/apk-oraculo')
 })
 app.use((req,res,next)=>{
   if(req.hostname!==oracleHost)return next()

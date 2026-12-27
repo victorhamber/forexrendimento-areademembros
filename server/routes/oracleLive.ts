@@ -24,6 +24,8 @@ import { resolveUserId, resolveUserEmail } from '../auth/resolveUser.js'
 import { checkRateLimit } from '../lib/rateLimitMem.js'
 
 type Ticket={id:string,symbol:string,side:'buy'|'sell',lot:number,sl:boolean,tp:boolean,trail:boolean}
+type Close={id:string,ticket:number,symbol:string,side:'BUY'|'SELL',lots:number}
+type Automation={id:string,enabled:boolean}
 type TicketResult={id:string,ok:boolean,text:string}
 function names(value:unknown){
   if(value===undefined)return [] as string[]
@@ -35,7 +37,7 @@ function names(value:unknown){
   }
   return out
 }
-function ticketOf(b:any):Ticket|null{
+export function ticketOf(b:any):Ticket|null{
   if(!b||typeof b.id!=='string'||!/^[a-f0-9]{32}$/.test(b.id)
     ||typeof b.symbol!=='string'||!b.symbol||b.symbol.length>64
     ||(b.side!=='buy'&&b.side!=='sell')
@@ -45,12 +47,25 @@ function ticketOf(b:any):Ticket|null{
   if(lot<0.01||lot>100)return null
   return {id:b.id,symbol:b.symbol,side:b.side,lot,sl:b.sl,tp:b.tp,trail:b.trail}
 }
+export function closeOf(b:any):Close|null{
+  if(!b||typeof b.id!=='string'||!/^[a-f0-9]{32}$/.test(b.id)
+    ||!Number.isSafeInteger(b.ticket)||b.ticket<=0
+    ||typeof b.symbol!=='string'||!b.symbol||b.symbol.length>64
+    ||(b.side!=='BUY'&&b.side!=='SELL')||!Number.isFinite(b.lots))return null
+  const lots=Math.round(b.lots*100)/100
+  if(lots<0.01||lots>100)return null
+  return {id:b.id,ticket:b.ticket,symbol:b.symbol,side:b.side,lots}
+}
+export function automationOf(b:any):Automation|null{
+  if(!b||typeof b.id!=='string'||!/^[a-f0-9]{32}$/.test(b.id)||typeof b.enabled!=='boolean')return null
+  return {id:b.id,enabled:b.enabled}
+}
 function resultOf(b:any):TicketResult|null{
   if(!b||typeof b.id!=='string'||!/^[a-f0-9]{32}$/.test(b.id)||typeof b.ok!=='boolean'
     ||typeof b.text!=='string'||!b.text||b.text.length>240)return null
   return {id:b.id,ok:b.ok,text:b.text}
 }
-function snapshot(b:any) {
+export function snapshot(b:any) {
   if (!b || ![b.balance,b.equity,b.gain,b.loss].every(Number.isFinite)
       || ![b.orders,b.total].every(n=>Number.isSafeInteger(n)&&n>=0)
       || typeof b.currency!=='string'|| b.currency.length>16
@@ -63,7 +78,10 @@ function snapshot(b:any) {
   for(const p of b.positions){
     if(!p||typeof p.symbol!=='string'||p.symbol.length>64||!['BUY','SELL'].includes(p.side)
       ||!Number.isFinite(p.profit)||!Number.isFinite(p.lots)||p.lots<=0)return null
-    positions.push({symbol:p.symbol,side:p.side,lots:p.lots,profit:p.profit})
+    if(p.ticket!==undefined&&(!Number.isSafeInteger(p.ticket)||p.ticket<=0))return null
+    positions.push(p.ticket===undefined
+      ?{symbol:p.symbol,side:p.side,lots:p.lots,profit:p.profit}
+      :{symbol:p.symbol,side:p.side,lots:p.lots,profit:p.profit,ticket:p.ticket})
   }
   const {balance,equity,gain,loss,orders,total,currency,running,paused,goals}=b
   const closed=b.closed&&[b.closed.day,b.closed.week,b.closed.month].every(Number.isFinite)
@@ -71,9 +89,12 @@ function snapshot(b:any) {
   return {balance,equity,gain,loss,orders,total,currency,running,paused,goals,positions,closed,symbols}
 }
 const hash=(v:string)=>createHash('sha256').update(v).digest('hex')
-type Session={channel:Channel,email:string,key:string,expires:number,claimed:boolean,pending:boolean,updated:number,data:ReturnType<typeof snapshot>,ticket:Ticket|null,ticketAt:number,ticketResult:TicketResult|null}
-function blank():Pick<Session,'ticket'|'ticketAt'|'ticketResult'>{
-  return {ticket:null,ticketAt:0,ticketResult:null}
+type Session={channel:Channel,email:string,key:string,expires:number,claimed:boolean,pending:boolean,updated:number,data:ReturnType<typeof snapshot>,ticket:Ticket|null,ticketAt:number,ticketResult:TicketResult|null,close:Close|null,closeAt:number,closeResult:TicketResult|null,automation:Automation|null,automationAt:number,automationResult:TicketResult|null}
+function blank():Pick<Session,'ticket'|'ticketAt'|'ticketResult'|'close'|'closeAt'|'closeResult'|'automation'|'automationAt'|'automationResult'>{
+  return {ticket:null,ticketAt:0,ticketResult:null,close:null,closeAt:0,closeResult:null,automation:null,automationAt:0,automationResult:null}
+}
+function busyCommand(s:Session){
+  return !!(s.ticket||s.close||s.automation)
 }
 export function registerOracleLive(app: Application,deliver?:typeof import('web-push').sendNotification,db?:PrismaClient){
   const sessions=new Map<string,Session>()
@@ -113,6 +134,14 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
       s.ticketResult={id:s.ticket.id,ok:false,text:'Pedido expirado. O computador não confirmou a tempo.'}
       s.ticket=null
     }
+    if(s.close&&Date.now()-s.closeAt>ticketTtl){
+      s.closeResult={id:s.close.id,ok:false,text:'Pedido expirado. O computador não confirmou a tempo.'}
+      s.close=null
+    }
+    if(s.automation&&Date.now()-s.automationAt>ticketTtl){
+      s.automationResult={id:s.automation.id,ok:false,text:'Pedido expirado. O computador não confirmou a tempo.'}
+      s.automation=null
+    }
   }
   function lookup(id:string){
     const s=sessions.get(id)
@@ -131,12 +160,14 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
     if(!process.env.JWT_SECRET?.trim())return res.sendStatus(503)
     const id=resolveUserId(req), email=resolveUserEmail(req)?.trim().toLowerCase()
     if(!id||!email)return res.sendStatus(401)
-    if(!checkRateLimit('oracle-member:'+id,60,60000))return res.sendStatus(429)
+    if(!checkRateLimit('oracle-member:'+id,90,60000))return res.sendStatus(429)
     const s=lookup(id)
     if(req.method==='GET')return res.json({publicKey,
       ...(req.get('X-Oraculo-Monitor')==='android'&&s?.claimed&&s.email===email
         ?{events:monitorAlerts(s.channel)}:{}),alerts:!!s?.channel.sub,failed:!!s?.channel.error,linked:!!s?.claimed,pending:!!s?.pending,data:s?.data??null,age:s?.updated?Date.now()-s.updated:null,
-      ticket:s?.ticket??null,ticket_result:s?.ticketResult??null})
+      ticket:s?.ticket??null,ticket_result:s?.ticketResult??null,
+      close:s?.close??null,close_result:s?.closeResult??null,
+      automation:s?.automation??null,automation_result:s?.automationResult??null})
     if(req.method==='DELETE'){await revoke(id);return res.json({ok:true})}
     if(req.method!=='POST')return res.sendStatus(405)
     if(req.path.endsWith('/android')){
@@ -182,12 +213,36 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
       if(!s?.claimed||s.email!==email||!s.data||Date.now()-s.updated>30000)return res.sendStatus(409)
       const ticket=ticketOf(req.body)
       if(!ticket)return res.sendStatus(400)
-      if(!s.data.symbols.includes(ticket.symbol)||s.ticket||s.ticketResult?.id===ticket.id)return res.sendStatus(409)
+      if(!s.data.symbols.includes(ticket.symbol)||busyCommand(s)||s.ticketResult?.id===ticket.id)return res.sendStatus(409)
       if(!checkRateLimit('oracle-ticket:'+id,8,60000))return res.sendStatus(429)
       s.ticket=ticket
       s.ticketAt=Date.now()
       s.ticketResult=null
       return res.json({ok:true,id:ticket.id})
+    }
+    if(req.path.endsWith('/close')){
+      if(!s?.claimed||s.email!==email||!s.data||Date.now()-s.updated>30000)return res.sendStatus(409)
+      const close=closeOf(req.body)
+      if(!close)return res.sendStatus(400)
+      const live=s.data.positions.find(p=>p.ticket===close.ticket)
+      if(!live||live.symbol!==close.symbol||live.side!==close.side||Math.abs(live.lots-close.lots)>1e-9
+        ||busyCommand(s)||s.closeResult?.id===close.id)return res.sendStatus(409)
+      if(!checkRateLimit('oracle-ticket:'+id,8,60000))return res.sendStatus(429)
+      s.close=close
+      s.closeAt=Date.now()
+      s.closeResult=null
+      return res.json({ok:true,id:close.id})
+    }
+    if(req.path.endsWith('/automation')){
+      if(!s?.claimed||s.email!==email||!s.data||Date.now()-s.updated>30000)return res.sendStatus(409)
+      const automation=automationOf(req.body)
+      if(!automation)return res.sendStatus(400)
+      if(busyCommand(s)||s.automationResult?.id===automation.id)return res.sendStatus(409)
+      if(!checkRateLimit('oracle-ticket:'+id,8,60000))return res.sendStatus(429)
+      s.automation=automation
+      s.automationAt=Date.now()
+      s.automationResult=null
+      return res.json({ok:true,id:automation.id})
     }
     if(!req.path.endsWith('/pause')||!s?.data||Date.now()-s.updated>30000)return res.sendStatus(409)
     s.pending=!s.data.paused
@@ -244,8 +299,18 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
       s.ticketResult=reported
       if(s.ticket?.id===reported.id)s.ticket=null
     }
+    const closed=resultOf(req.body?.close_result)
+    if(closed&&((s.close&&s.close.id===closed.id)||(s.closeResult&&s.closeResult.id===closed.id))){
+      s.closeResult=closed
+      if(s.close?.id===closed.id)s.close=null
+    }
+    const automated=resultOf(req.body?.automation_result)
+    if(automated&&((s.automation&&s.automation.id===automated.id)||(s.automationResult&&s.automationResult.id===automated.id))){
+      s.automationResult=automated
+      if(s.automation?.id===automated.id)s.automation=null
+    }
     expireTicket(s)
     dispatch(s.channel,req.body.closures,deliver)
-    return res.json({pause:s.pending,push:true,ticket:s.ticket})
+    return res.json({pause:s.pending,push:true,ticket:s.ticket,close:s.close,automation:s.automation})
   })
 }

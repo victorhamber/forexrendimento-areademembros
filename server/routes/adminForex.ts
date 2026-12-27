@@ -3,7 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import { invalidateLicenseCacheForEmail } from '../lib/licenseValidationCache.js';
 import {
   fireLicenseCreatedNotify,
-  fireLicenseExpiryUpdatedNotify,
+  fireLicenseManualUpdatedNotify,
 } from '../lib/licenseAdminNotification.js';
 import { repairLicensesByOfferCode } from '../lib/repairLicensesByOfferCode.js';
 import { exportDatabaseJson } from '../lib/databaseBackup.js';
@@ -113,7 +113,7 @@ export function registerAdminForexRoutes(
           },
         });
         invalidateLicenseCacheForEmail(lic.email);
-        fireLicenseExpiryUpdatedNotify(prisma, lic, upgradeTarget.dataExpiracao, 'admin');
+        fireLicenseManualUpdatedNotify(prisma, upgradeTarget, lic, 'admin');
         return res.json(lic);
       }
 
@@ -175,8 +175,6 @@ export function registerAdminForexRoutes(
         dataExpiracao = addDurationByPlanFrom(plano, current.dataAtivacao);
       }
 
-      const previousDataExpiracao = current.dataExpiracao;
-
       const nextPlano = b.plano != null ? String(b.plano) : current.plano;
       const nextNumeroConta =
         b.numeroConta !== undefined ? String(b.numeroConta).trim() : String(current.numeroConta || '').trim();
@@ -220,7 +218,7 @@ export function registerAdminForexRoutes(
             : {}),
         }
       });
-      fireLicenseExpiryUpdatedNotify(prisma, lic, previousDataExpiracao, 'admin');
+      fireLicenseManualUpdatedNotify(prisma, current, lic, 'admin');
       invalidateLicenseCacheForEmail(lic.email);
       res.json(lic);
     } catch (e) {

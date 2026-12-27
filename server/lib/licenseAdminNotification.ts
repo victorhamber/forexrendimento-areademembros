@@ -82,15 +82,71 @@ async function sendLicenseAdminEmail(
   }
 }
 
+function text(value: string | null | undefined): string {
+  const clean = String(value || '').trim();
+  return clean || '—';
+}
+
+function sameDate(before: Date | null | undefined, after: Date | null | undefined): boolean {
+  return !expiryDateChanged(before, after);
+}
+
+function licenseChanges(before: LicenseSnapshot, after: LicenseSnapshot): string {
+  const rows: string[] = [];
+  const add = (label: string, oldValue: string, newValue: string) => {
+    if (oldValue !== newValue) rows.push(row(label, `${oldValue} → ${newValue}`));
+  };
+  add('Tipo da licença', text(before.plano), text(after.plano));
+  add('System ID', text(before.systemId), text(after.systemId));
+  add('Offer code', text(before.offerCode), text(after.offerCode));
+  add('Status', text(before.statusLicenca), text(after.statusLicenca));
+  add('Conta MT5', text(before.numeroConta), text(after.numeroConta));
+  add('E-mail', text(before.email), text(after.email));
+  add('Nome', text(before.buyerName), text(after.buyerName));
+  if (!sameDate(before.dataExpiracao, after.dataExpiracao)) {
+    rows.push(row('Expiração', `${formatDateBr(before.dataExpiracao)} → ${formatDateBr(after.dataExpiracao)}`));
+  }
+  if (!sameDate(before.dataAtivacao, after.dataAtivacao)) {
+    rows.push(row('Ativação', `${formatDateBr(before.dataAtivacao)} → ${formatDateBr(after.dataAtivacao)}`));
+  }
+  return rows.join('');
+}
+
 export async function notifyLicenseCreated(
   prisma: PrismaClient,
   license: LicenseSnapshot,
-  source: LicenseAdminNotifySource
+  _source: LicenseAdminNotifySource
 ): Promise<void> {
   const subject = `[Gestão] Nova licença #${license.id} — ${license.email}`;
   const html = wrapHtml(
-    'Nova licença criada',
-    `<p style="color:#334155;margin:0 0 16px">Origem: <strong>${escapeHtml(source)}</strong></p>${buildLicenseTable(license)}`
+    'Nova licença criada manualmente',
+    `<p style="color:#334155;margin:0 0 16px">Origem: <strong>criação manual no painel</strong></p>${rowTable([
+      row('Tipo da licença', text(license.plano)),
+      row('System ID', text(license.systemId)),
+    ])}${buildLicenseTable(license)}`
+  );
+  await sendLicenseAdminEmail(prisma, subject, html);
+}
+
+function rowTable(rows: string[]): string {
+  return `<table style="border-collapse:collapse;font-size:14px;line-height:1.5;margin:0 0 16px">${rows.join('')}</table>`;
+}
+
+export async function notifyLicenseManualUpdated(
+  prisma: PrismaClient,
+  previous: LicenseSnapshot,
+  license: LicenseSnapshot,
+  _source: LicenseAdminNotifySource
+): Promise<void> {
+  const changes = licenseChanges(previous, license);
+  if (!changes) return;
+  const subject = `[Gestão] Cadastro alterado — licença #${license.id} (${license.email})`;
+  const html = wrapHtml(
+    'Cadastro alterado manualmente',
+    `<p style="color:#334155;margin:0 0 16px">Origem: <strong>alteração manual no painel</strong></p>${rowTable([
+      row('Tipo anterior', text(previous.plano)),
+      row('Tipo novo', text(license.plano)),
+    ])}<p style="color:#334155;margin:0 0 8px">O que mudou</p>${rowTable([changes])}${buildLicenseTable(license)}`
   );
   await sendLicenseAdminEmail(prisma, subject, html);
 }
@@ -110,13 +166,30 @@ export async function notifyLicenseExpiryUpdated(
 }
 
 /** Não bloqueia o fluxo principal em caso de falha no e-mail. */
+function manualSource(source: LicenseAdminNotifySource): boolean {
+  return source === 'admin';
+}
+
 export function fireLicenseCreatedNotify(
   prisma: PrismaClient,
   license: LicenseSnapshot,
   source: LicenseAdminNotifySource
 ): void {
+  if (!manualSource(source)) return;
   void notifyLicenseCreated(prisma, license, source).catch((err) =>
     log('ERROR', 'notifyLicenseCreated', { err: String(err) })
+  );
+}
+
+export function fireLicenseManualUpdatedNotify(
+  prisma: PrismaClient,
+  previous: LicenseSnapshot,
+  license: LicenseSnapshot,
+  source: LicenseAdminNotifySource
+): void {
+  if (!manualSource(source)) return;
+  void notifyLicenseManualUpdated(prisma, previous, license, source).catch((err) =>
+    log('ERROR', 'notifyLicenseManualUpdated', { err: String(err) })
   );
 }
 
@@ -126,6 +199,7 @@ export function fireLicenseExpiryUpdatedNotify(
   previousDataExpiracao: Date | null | undefined,
   source: LicenseAdminNotifySource
 ): void {
+  if (!manualSource(source)) return;
   void notifyLicenseExpiryUpdated(prisma, license, previousDataExpiracao, source).catch((err) =>
     log('ERROR', 'notifyLicenseExpiryUpdated', { err: String(err) })
   );

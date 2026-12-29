@@ -5,7 +5,7 @@ import { memberFetch } from '../lib/memberSession'
 
 import { phoneSubscription } from '../lib/oraclePush'
 
-type Live={publicKey:string,alerts:boolean,failed:boolean,linked:boolean,pending:boolean,age:number|null,data:null|{
+type Live={publicKey:string,alerts:boolean,failed:boolean,linked:boolean,pending:boolean,age:number|null,accounts?:{account:string}[],data:null|{
   closed?:{day:number,week:number,month:number}|null,
   balance:number,equity:number,currency:string,total:number,orders:number,running:boolean,paused:boolean,
   goals:string[],gain:number,loss:number,positions:{symbol:string,side:string,lots:number,profit:number}[]
@@ -24,6 +24,7 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
   const auth=useRef(authHeaders)
   auth.current=authHeaders
   const current=useRef<AbortController|null>(null)
+  const known=useRef(0)
   const [checking,check]=useState(false)
   const [last,stamp]=useState('')
   const [received,source]=useState('')
@@ -47,7 +48,9 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
       if(controller!==current.current)return
       if(typeof value?.linked!=='boolean')throw Error()
       report('')
-      if(value.linked)show('')
+      const accounts=Array.isArray(value.accounts)?value.accounts.length:value.linked?1:0
+      if(value.linked&&(known.current===0||accounts>known.current))show('')
+      known.current=value.linked?accounts:0
       const now=Date.now()
       const time=(ms:number)=>new Date(ms).toLocaleTimeString('pt-BR',{hour12:false})
       stamp(time(now))
@@ -105,11 +108,13 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
     try{
       let body:string|undefined
       if(path==='/pair'){
-        try{body=JSON.stringify({subscription:await phoneSubscription(live?.publicKey||'')})}
+        if(live?.linked)body='{}'
+        else try{body=JSON.stringify({subscription:await phoneSubscription(live?.publicKey||'')})}
         catch(e){warn(e instanceof Error?e.message:'Confira as permissões do navegador.');return}
       }
       const r=await memberFetch(url+path,{method:path?'POST':'DELETE',headers:{...auth.current(),'Content-Type':'application/json'},body})
       if(r.status===429){warn('Limite de tentativas. Aguarde cinco minutos.');return}
+      if(r.status===409&&path==='/pair'){warn('Não foi possível gerar o código agora. Tente de novo em instantes.');return}
       if(!r.ok)throw Error(String(r.status))
       if(!path){set(null);record([]);report('Vínculo encerrado.')}
       show((await r.json()).code||'')
@@ -238,6 +243,17 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
       {live.pending?<p role="status">Pausa solicitada. Aguarde a confirmação do computador.</p>:d.paused?<p>Para retomar, use o computador.</p>:
         <button className="pause" disabled={busy||!fresh} onClick={()=>{if(confirm('Pausar novas entradas automáticas e solicitar a retirada das pendentes geridas? As saídas continuam e a retomada é pelo computador.'))void action('/pause')}}><Pause size={17}/>Pausar novas entradas</button>}
     </>}
+    {live?.linked&&<section className="surface pairing">
+      <h2>Outro computador</h2>
+      <p>Gere um código para vincular outro Oráculo neste e-mail. Os computadores já vinculados continuam conectados.</p>
+      <p>No Oráculo do computador, abra <b>Inteligência → Celular</b> e digite os seis números.</p>
+      {code&&<div className="pin"><code>{code}</code><small>Uso único · válido por 5 minutos</small>
+      <button className="quiet" onClick={async()=>{
+        try{await navigator.clipboard.writeText(code);warn('Código copiado.')}
+        catch{warn('Selecione o código e copie manualmente.')}
+      }}><Copy size={16}/>Copiar código</button></div>}
+      <button className="primary" disabled={busy} onClick={()=>action('/pair')}>{busy?'Aguarde…':code?'Gerar novo código':'Gerar código'}</button>
+    </section>}
     {live?.linked&&<section className="surface detail">
       <h2>Notificações</h2>
       <p>O som segue os ajustes do celular.</p>
@@ -248,6 +264,6 @@ export function OracleLive({authHeaders}:{authHeaders:()=>Record<string,string>}
     {live&&problem&&<p role="alert">{problem}</p>}
     {live?.failed&&<p role="alert">Falha na entrega dos alertas. Confira as permissões e refaça o vínculo.</p>}
     {error&&<p role="status">{error}</p>}
-    {(live?.linked||code)&&<button className="quiet disconnect" disabled={busy||live?.pending} onClick={()=>{if(confirm('Encerrar este vínculo? A automação no computador continua como está.'))void action('')}}><Unlink size={15}/>{code?'Cancelar vínculo':'Desvincular computador'}</button>}
+    {(live?.linked||code)&&<button className="quiet disconnect" disabled={busy||live?.pending} onClick={()=>{if(confirm(live?.linked?'Encerrar todos os vínculos deste e-mail? A automação nos computadores continua como está.':'Cancelar este código?'))void action('')}}><Unlink size={15}/>{live?.linked?'Desvincular computadores':code?'Cancelar código':'Desvincular computador'}</button>}
   </section>
 }

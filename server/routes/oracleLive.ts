@@ -211,7 +211,7 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
     const s=chosen(id,wanted)??pendingOf(id)
     const events=req.get('X-Oraculo-Monitor')==='android'?linked.flatMap(session=>monitorAlerts(session.channel)) :[]
     if(req.method==='GET')return res.json({publicKey,
-      ...(events.length?{events}:{}),alerts:linked.some(session=>!!session.channel.sub),failed:linked.some(session=>!!session.channel.error),linked:linked.length>0,pending:!!pendingOf(id)?.pending||!!pendingOf(id),
+      ...(events.length?{events}:{}),alerts:linked.some(session=>!!session.channel.sub),failed:linked.some(session=>!!session.channel.error),linked:linked.length>0,pending:linked.some(session=>session.pending),
       accounts:linked.map(session=>({account:session.account,age:session.updated?Date.now()-session.updated:null,running:!!session.data?.running,paused:!!session.data?.paused})),
       account:s?.claimed?s.account:'',
       data:s?.claimed?s.data??null:null,age:s?.claimed&&s.updated?Date.now()-s.updated:null,
@@ -244,10 +244,16 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
       return ok?res.json({ok:true}):res.sendStatus(502)
     }
     if(req.path.endsWith('/pair')){
-      if(pendingOf(id))return res.sendStatus(409)
       if(!checkRateLimit('pair-issue:'+id,5,300000))return res.sendStatus(429)
-      const sub=subscribe(req.body?.subscription)
-      if(!sub)return res.sendStatus(400)
+      const android=req.get('X-Oraculo-Monitor')==='android'
+      const current=linked[0]
+      const sub=subscribe(req.body?.subscription)??current?.channel.sub
+      if(!sub&&!android&&!current)return res.sendStatus(400)
+      const previous=pendingOf(id)
+      if(previous){
+        keys.delete(previous.key)
+        clear('pending:'+id)
+      }
       let code='',key=''
       for(let i=0;i<20;i++){
         code=String(randomInt(1000000)).padStart(6,'0')
@@ -255,9 +261,7 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
         if(!keys.has(key))break
       }
       if(keys.has(key))return res.sendStatus(503)
-      const previous=pendingOf(id)
-      if(previous)clear('pending:'+id)
-      remember('pending:'+id,{userId:id,account:'',channel:{sub,signing:vapid,seen:new Set()},key,email,expires:Date.now()+300000,claimed:false,pending:false,updated:0,data:null,...blank()})
+      remember('pending:'+id,{userId:id,account:'',channel:{android:current?.channel.android,sub,signing:vapid,seen:new Set()},key,email,expires:Date.now()+300000,claimed:false,pending:false,updated:0,data:null,...blank()})
       keys.set(key,'pending:'+id)
       return res.json({code})
     }
@@ -324,6 +328,14 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
         if(db)await db.oracleAccountPairing.deleteMany({where:{userId:id,account}})
         if(db&&!account)await db.oraclePairing.deleteMany({where:{userId:id}})
       }
+      if(!s.channel.android){
+        const donor=claimed(id).find(session=>session.channel.android)
+        if(donor)s.channel.android=donor.channel.android
+      }
+      if(!s.channel.sub){
+        const donor=claimed(id).find(session=>session.channel.sub)
+        if(donor){s.channel.sub=donor.channel.sub;s.channel.signing=donor.channel.signing??s.channel.signing}
+      }
       keys.delete(s.key)
       clear('pending:'+id)
       const secret=randomBytes(32).toString('hex')
@@ -332,7 +344,7 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
       s.expires=Date.now()+lifetime
       const digest=s.key
       if(db){
-        const binding=seal(id,{sub:s.channel.sub,signing:s.channel.signing,email:s.email,account})
+        const binding=seal(id,{sub:s.channel.sub,signing:s.channel.signing,email:s.email,android:s.channel.android,account})
         await db.oracleAccountPairing.create({data:{userId:id,account,digest,binding,expires:new Date(s.expires)}})
       }
       remember(digest,s)

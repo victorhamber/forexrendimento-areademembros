@@ -17,8 +17,20 @@ model OraclePairing {
   expires DateTime
 }
 
+model OracleAccountPairing {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account String
+  digest String @unique
+  binding String @db.Text
+  expires DateTime
+  @@unique([userId, account])
+}
+
 model User {
   oraclePairing OraclePairing?
+  oracleAccountPairings OracleAccountPairing[]
   id        String     @id @default(uuid())
   email     String     @unique
   password  String?

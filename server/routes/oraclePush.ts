@@ -25,7 +25,7 @@ export function subscribe(body:unknown):Subscription|null {
   }catch{return null}
 }
 
-export function dispatch(channel:Channel,rows:unknown,deliver=webpush.sendNotification){
+export function dispatch(channel:Channel,rows:unknown,deliver=webpush.sendNotification,account=''){
   const sub=channel.sub
   if(!Array.isArray(rows))return
   for(const row of rows.slice(0,10)){
@@ -36,7 +36,8 @@ export function dispatch(channel:Channel,rows:unknown,deliver=webpush.sendNotifi
       ![row.symbol,row.label,row.money].every(v=>text(v,80)))continue
     channel.seen.add(row.id)
     if(channel.seen.size>200)channel.seen.delete(channel.seen.values().next().value!)
-    const title=notice?(row.kind==='marketing'?'Oráculo · Marketing':'Oráculo · Oportunidade'):'Oráculo · Fechamento confirmado'
+    const label=account?' · conta '+account:''
+    const title=notice?(row.kind==='marketing'?'Oráculo · Marketing':'Oráculo · Oportunidade'+label):'Oráculo · Fechamento'+label
     const body=notice?[row.title,row.body].filter(Boolean).join(' · '):
       row.symbol+' · '+row.label+' · '+row.money+(row.incomplete?' (custos incompletos)':'')
     const sound=notice?(row.kind==='marketing'?'mensagem':'opportunity'):

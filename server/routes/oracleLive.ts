@@ -323,11 +323,6 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
     if(claim){
       const account=accountOf(req.body?.account)
       const previous=claimed(id).find(session=>session.account===account)
-      if(previous){
-        clear(previous.key)
-        if(db)await db.oracleAccountPairing.deleteMany({where:{userId:id,account}})
-        if(db&&!account)await db.oraclePairing.deleteMany({where:{userId:id}})
-      }
       if(!s.channel.android){
         const donor=claimed(id).find(session=>session.channel.android)
         if(donor)s.channel.android=donor.channel.android
@@ -336,8 +331,10 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
         const donor=claimed(id).find(session=>session.channel.sub)
         if(donor){s.channel.sub=donor.channel.sub;s.channel.signing=donor.channel.signing??s.channel.signing}
       }
+      // Consumir antes do primeiro await e preservar o canal do navegador.
       keys.delete(s.key)
-      clear('pending:'+id)
+      sessions.delete('pending:'+id)
+      owners.get(id)?.delete('pending:'+id)
       const secret=randomBytes(32).toString('hex')
       s.key=hash(secret)
       s.account=account
@@ -345,10 +342,14 @@ export function registerOracleLive(app: Application,deliver?:typeof import('web-
       const digest=s.key
       if(db){
         const binding=seal(id,{sub:s.channel.sub,signing:s.channel.signing,email:s.email,android:s.channel.android,account})
-        await db.oracleAccountPairing.create({data:{userId:id,account,digest,binding,expires:new Date(s.expires)}})
+        const values={digest,binding,expires:new Date(s.expires)}
+        await db.oracleAccountPairing.upsert({where:{userId_account:{userId:id,account}},
+          create:{userId:id,account,...values},update:values})
+        if(previous)await db.oraclePairing.deleteMany({where:{userId:id,digest:previous.key}})
       }
-      remember(digest,s)
+      if(previous)clear(previous.key)
       s.claimed=true
+      remember(digest,s)
       return res.json({token:secret,push:true})
     }
     if(req.params.action!=='update'||!s.claimed)return res.sendStatus(403)
